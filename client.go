@@ -290,7 +290,27 @@ func (b *Barnard) startReconnect() {
 	}()
 }
 
+// reconnectDelay is the wait before the first reconnect. A connection
+// that lasted gets a short one. One thrown off within half a minute gets a
+// long one: that is usually a second client with the same certificate (the
+// server keeps one, "Disconnecting ghost"), and two clients reconnecting at
+// once throw each other off in a loop until the server bans the address.
+func (b *Barnard) reconnectDelay() time.Duration {
+	b.stateMutex.RLock()
+	since := time.Since(b.connectedAt)
+	b.stateMutex.RUnlock()
+	if since < 30*time.Second {
+		return 15 * time.Second
+	}
+	return 3 * time.Second
+}
+
 func (b *Barnard) reconnectGoroutine() {
+	select {
+	case <-b.reconnectStop:
+		return
+	case <-time.After(b.reconnectDelay()):
+	}
 	for !b.reconnectCanceled() {
 		if b.connect(true) {
 			return
