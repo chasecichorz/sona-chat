@@ -61,6 +61,9 @@ type Barnard struct {
 
 	notifyChannel chan []string
 
+	// Sona's control link for a window (gui.go); nil without --gui-fd.
+	gui *guiLink
+
 	exitStatus  int
 	exitMessage string
 

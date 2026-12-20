@@ -103,6 +103,7 @@ func main() {
 	audioDriver := flag.String("audio-driver", "", "preferred OpenAL backend (pipewire, pulse, alsa, jack)")
 	list_devices := flag.Bool("list_devices", false, "do not connect; instead, list available audio devices and exit")
 	fifo := flag.String("fifo", "", "path of a FIFO from which to read commands")
+	guiFd := flag.Int("gui-fd", -1, "file descriptor of a control link for a window (see gui.go)")
 	serverSet := false
 	usernameSet := false
 	configSet := false
@@ -268,6 +269,14 @@ func main() {
 		b.exitMessage = err.Error()
 		b.exitStatus = 1
 		handle_error(&b)
+	}
+	if *guiFd >= 0 {
+		link, guiCommands, err := setupGUILink(*guiFd)
+		if err != nil {
+			handle_raw_error(err)
+		}
+		b.gui = link
+		reader = mergeCommands(reader, guiCommands)
 	}
 	b.notifyChannel = setup_notify_runner(*b.UserConfig.GetNotifyCommand())
 	b.Ui = uiterm.New(&b)

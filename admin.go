@@ -687,6 +687,7 @@ func (b *Barnard) adminContextActionItems() []uiterm.TreeItem {
 
 func (b *Barnard) promptAdmin(label string, action func(string)) {
 	b.pendingAdminPrompt = &adminPrompt{label: label, action: action}
+	b.guiSend(map[string]any{"t": "prompt", "label": label})
 	b.UpdateInputStatus("[admin]")
 	b.Ui.SetActive(uiViewInput)
 	width, height := termboxSize()
