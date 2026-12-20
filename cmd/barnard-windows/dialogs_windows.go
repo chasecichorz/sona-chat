@@ -102,10 +102,24 @@ var messageEdit struct {
 	to   string
 	text string
 	ok   bool
+	// For askText: its own title, label and button, and hidden typing.
+	title, label, button string
+	secret               bool
 }
 
 func messageDialog(owner HWND, to string) (string, bool) {
 	messageEdit.to, messageEdit.text, messageEdit.ok = to, "", false
+	messageEdit.title, messageEdit.label, messageEdit.button, messageEdit.secret = "", "", "", false
+	dialogBox(owner, IDD_MESSAGE, messageProcCallback)
+	return messageEdit.text, messageEdit.ok && strings.TrimSpace(messageEdit.text) != ""
+}
+
+// askText asks for one line of text in the message dialog: a channel
+// position, or a password (secret: typed hidden, which screen readers say
+// as protected).
+func askText(owner HWND, title, label, button string, secret bool) (string, bool) {
+	messageEdit.to, messageEdit.text, messageEdit.ok = "", "", false
+	messageEdit.title, messageEdit.label, messageEdit.button, messageEdit.secret = title, label, button, secret
 	dialogBox(owner, IDD_MESSAGE, messageProcCallback)
 	return messageEdit.text, messageEdit.ok && strings.TrimSpace(messageEdit.text) != ""
 }
@@ -114,8 +128,17 @@ var messageProcCallback = syscall.NewCallback(func(h HWND, msg uint32, wparam, l
 	switch msg {
 	case WM_INITDIALOG:
 		openDialog = h
-		setText(h, "Private message to "+messageEdit.to)
-		setText(dlgItem(h, IDC_MSG_LABEL), "&Message to "+messageEdit.to)
+		if messageEdit.title != "" {
+			setText(h, messageEdit.title)
+			setText(dlgItem(h, IDC_MSG_LABEL), messageEdit.label)
+			setText(dlgItem(h, IDOK), messageEdit.button)
+			if messageEdit.secret {
+				sendMessage(dlgItem(h, IDC_MSG_TEXT), EM_SETPASSWORDCHAR, uintptr('*'), 0)
+			}
+		} else {
+			setText(h, "Private message to "+messageEdit.to)
+			setText(dlgItem(h, IDC_MSG_LABEL), "&Message to "+messageEdit.to)
+		}
 		sendMessage(dlgItem(h, IDC_MSG_TEXT), EM_SETLIMITTEXT, 5000, 0)
 		return 1
 	case WM_COMMAND:

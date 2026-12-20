@@ -96,6 +96,42 @@ can change them in the settings file while Sona Chat is closed:
 %APPDATA%\Sona Chat\sona-chat.toml
 
 
+Channels and people
+-------------------
+
+The Applications key (or Shift+F10) on a channel or a person in Who is
+here also has these. What you may not do, the server refuses, and Sona
+Chat says so.
+
+On a channel:
+- Channel information: who and how many are in it, the limit, where it
+  is, links, whether you may go in, and its description.
+- Set channel password, and Remove channel password, on a channel you
+  run. The password is typed hidden and has no spaces.
+- Set channel position: the order of the channels (lower comes first).
+- Link with my channel, or Unlink: linked channels hear each other.
+- On the top channel: List server administrators.
+
+When you go to a channel that has a password, Sona Chat asks for it,
+typed hidden. The right one is remembered for that server, so next time
+you go straight in. A wrong one is not kept, and you are asked again.
+
+On a person, Roles and permissions (on a server or channel you run):
+- Register them first if they aren't registered: roles need it.
+- Make them a server administrator (they can run every channel), or an
+  administrator of the channel they are in, or take it away.
+- Say their roles and permissions in their channel.
+- Permissions for them in that channel: go in, speak, write messages,
+  make channels, move people, mute and deafen others, kick and ban; each
+  allowed, denied, or left to the channel's usual rules.
+
+If the server doesn't answer, Sona Chat says so: wait a moment and try
+again. Mumble servers drop messages that come too fast.
+
+Sound quality: Sona Chat sends at the best quality the server allows,
+by itself. Sona's server allows Mumble's best.
+
+
 Stereo
 ------
 

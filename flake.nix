@@ -12,7 +12,7 @@
       lib = pkgs.lib;
       win = pkgs.pkgsCross.mingw-msvcrt-x86_64;
 
-      version = "0.1.0";
+      version = "0.2.0";
 
       # Windows libraries, built as static archives so that SonaChat.exe
       # needs as few DLLs as possible.
