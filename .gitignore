@@ -2,3 +2,7 @@ barnard
 filestructure.txt
 log.log
 Makefile
+__pycache__/
+*.syso
+result
+result-*
