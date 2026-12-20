@@ -1028,8 +1028,32 @@ func (c *Client) handleACL(buffer []byte) error {
 			acl.Rules = append(acl.Rules, aclRule)
 		}
 	}
+	// The server sends the names of the registered people in the list
+	// (QueryUsers) next, and the event waits for them. A list with nobody
+	// in it (often Root's) gets no names message, so it goes out now.
+	if !aclHasUsers(&packet) {
+		c.tmpACL = nil
+		c.Config.Listeners.onACL(&ACLEvent{Client: c, ACL: acl})
+		return nil
+	}
 	c.tmpACL = acl
 	return nil
+}
+
+// aclHasUsers says whether an access list names any registered person,
+// which the server then sends the names of.
+func aclHasUsers(packet *MumbleProto.ACL) bool {
+	for _, group := range packet.Groups {
+		if len(group.Add) > 0 || len(group.Remove) > 0 || len(group.InheritedMembers) > 0 {
+			return true
+		}
+	}
+	for _, rule := range packet.Acls {
+		if rule.UserId != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) handleQueryUsers(buffer []byte) error {

@@ -15,6 +15,9 @@ import (
 type adminPrompt struct {
 	label  string
 	action func(string)
+	// secret: the answer is a password, so the window hides what is typed
+	// and nothing repeats it.
+	secret bool
 }
 
 type adminItem struct {
@@ -160,8 +163,16 @@ func (b *Barnard) AdminItemBuild(item uiterm.TreeItem) []uiterm.TreeItem {
 	if children := b.adminUserItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Selected user admin actions", children: children})
 	}
+	if children := b.personItems(); len(children) > 0 {
+		items = append(items, adminItem{label: "Roles and permissions", children: children})
+	}
 	if children := b.adminChannelItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Channel admin actions", children: children})
+	}
+	if b.adminTargetUser == nil {
+		if children := b.serverAdminItems(); len(children) > 0 {
+			items = append(items, adminItem{label: "Server administrators", children: children})
+		}
 	}
 	if children := b.adminBanItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Ban list admin actions", children: children})
@@ -366,6 +377,10 @@ func (b *Barnard) informationItems() []uiterm.TreeItem {
 				b.Client.Self.Move(ch)
 				b.AddOutputLine(fmt.Sprintf("Actions: moving to %s", ch.Name))
 			}},
+			adminItem{label: "Channel information for " + ch.Name, action: func() {
+				b.sayChannelInfo(ch)
+				b.showOutputAfterInfoRequest()
+			}},
 			adminItem{label: "Request channel description for " + ch.Name, action: func() {
 				ch.RequestDescription()
 				b.AddOutputLine(fmt.Sprintf("Actions: requested description for %s", ch.Name))
@@ -506,6 +521,8 @@ func (b *Barnard) adminChannelItems() []uiterm.TreeItem {
 				b.AddOutputLine(fmt.Sprintf("Admin: max users sent for %s", ch.Name))
 			})
 		}})
+		items = append(items, b.channelPasswordItems(ch)...)
+		items = append(items, b.channelOrderItems(ch)...)
 		items = append(items, adminItem{label: "Delete channel", action: func() {
 			if ch.IsRoot() {
 				b.AddOutputLine("Admin: cannot delete the root channel")
@@ -686,7 +703,22 @@ func (b *Barnard) adminContextActionItems() []uiterm.TreeItem {
 }
 
 func (b *Barnard) promptAdmin(label string, action func(string)) {
-	b.pendingAdminPrompt = &adminPrompt{label: label, action: action}
+	b.askPrompt(&adminPrompt{label: label, action: action})
+}
+
+// promptSecret asks for a password: the window hides the typing.
+func (b *Barnard) promptSecret(label string, action func(string)) {
+	b.askPrompt(&adminPrompt{label: label, action: action, secret: true})
+}
+
+func (b *Barnard) askPrompt(prompt *adminPrompt) {
+	label := prompt.label
+	b.pendingAdminPrompt = prompt
+	message := map[string]any{"t": "prompt", "label": label}
+	if prompt.secret {
+		message["secret"] = true
+	}
+	b.guiSend(message)
 	b.UpdateInputStatus("[admin]")
 	b.Ui.SetActive(uiViewInput)
 	width, height := termboxSize()

@@ -43,6 +43,9 @@ type server struct {
 	Host  string
 	Port  int
 	Users []*eUser
+	// Channel passwords given on this server (Mumble's access tokens),
+	// sent again at every connection so those channels stay open.
+	Tokens []string `toml:",omitempty"`
 }
 
 type eUser struct {
@@ -603,4 +606,25 @@ func log(s string) {
 	if err := f.Close(); err != nil {
 		panic(err)
 	}
+}
+
+// GetTokens returns the channel passwords saved for a server.
+func (c *Config) GetTokens(address string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.findServer(address).Tokens...)
+}
+
+// AddToken saves a channel password for a server and returns them all.
+func (c *Config) AddToken(address, token string) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.findServer(address)
+	for _, t := range s.Tokens {
+		if t == token {
+			return append([]string(nil), s.Tokens...), nil
+		}
+	}
+	s.Tokens = append(s.Tokens, token)
+	return append([]string(nil), s.Tokens...), c.saveConfigLocked()
 }

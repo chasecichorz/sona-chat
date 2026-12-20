@@ -62,6 +62,11 @@ func setup_notify_runner(notifyCommand string) chan []string {
 
 // expandNotification replaces placeholders in one pass so text supplied for
 // one field cannot cause another placeholder to be expanded recursively.
+// soundScript is where this build's event sound script is. A package such
+// as Sona's sets it at build time (-ldflags "-X main.soundScript=..."); a
+// saved command that names the usual place then runs that copy.
+var soundScript = "/usr/share/barnard/barnard-sound.sh"
+
 func expandNotification(template string, event []string) string {
 	// As in Sona's barnard-notify.patch: each placeholder is quoted by
 	// shellescape below. Quotes around a placeholder in the template
@@ -70,6 +75,7 @@ func expandNotification(template string, event []string) string {
 	template = strings.NewReplacer(
 		"\"%event\"", "%event", "\"%who\"", "%who", "\"%what\"", "%what",
 		"'%event'", "%event", "'%who'", "%who", "'%what'", "%what",
+		"/usr/share/barnard/barnard-sound.sh", soundScript,
 	).Replace(template)
 	return strings.NewReplacer(
 		"%event", shellescape.Quote(event[0]),
@@ -103,6 +109,7 @@ func main() {
 	audioDriver := flag.String("audio-driver", "", "preferred OpenAL backend (pipewire, pulse, alsa, jack)")
 	list_devices := flag.Bool("list_devices", false, "do not connect; instead, list available audio devices and exit")
 	fifo := flag.String("fifo", "", "path of a FIFO from which to read commands")
+	guiFd := flag.Int("gui-fd", -1, "file descriptor of a control link for a window (see gui.go)")
 	serverSet := false
 	usernameSet := false
 	configSet := false
@@ -268,6 +275,14 @@ func main() {
 		b.exitMessage = err.Error()
 		b.exitStatus = 1
 		handle_error(&b)
+	}
+	if *guiFd >= 0 {
+		link, guiCommands, err := setupGUILink(*guiFd)
+		if err != nil {
+			handle_raw_error(err)
+		}
+		b.gui = link
+		reader = mergeCommands(reader, guiCommands)
 	}
 	b.notifyChannel = setup_notify_runner(*b.UserConfig.GetNotifyCommand())
 	b.Ui = uiterm.New(&b)

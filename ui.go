@@ -48,6 +48,7 @@ func (b *Barnard) postUI(fn func()) {
 }
 
 func (b *Barnard) Notify(event string, who string, what string) {
+	b.guiSend(map[string]any{"t": "event", "event": event, "who": who, "what": what})
 	// Notifications are best-effort: a slow external command must not block a
 	// UI or network callback. New events are dropped once the bounded queue is full.
 	select {
@@ -99,6 +100,7 @@ func truncateInputStatus(status string) string {
 func (b *Barnard) AddOutputLine(line string) {
 	now := time.Now()
 	formatted := fmt.Sprintf("%s [%02d:%02d:%02d]", line, now.Hour(), now.Minute(), now.Second())
+	b.guiSend(map[string]any{"t": "line", "text": line, "time": fmt.Sprintf("%02d:%02d:%02d", now.Hour(), now.Minute(), now.Second())})
 	if b.Ui == nil {
 		return
 	}
@@ -775,6 +777,7 @@ func (b *Barnard) OnUiInitialize(ui *uiterm.Ui) {
 	b.Ui.AddKeyListener(b.OnAdminEscape, &esc)
 	b.Ui.SetActive(uiViewInput)
 	b.UiTree.Rebuild()
+	b.guiInit(ui)
 	b.Ui.Refresh()
 }
 

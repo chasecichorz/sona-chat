@@ -18,6 +18,8 @@ func (b *Barnard) start() {
 	b.Config.Attach(gumbleutil.AutoBitrate)
 	b.Config.Attach(b)
 	b.Config.Address = b.Address
+	// Channel passwords given before on this server (channels.go).
+	b.Config.Tokens = gumble.AccessTokens(b.UserConfig.GetTokens(b.Address))
 
 	if b.ToneTest {
 		// Tone test mode: skip all OpenAL/soundcard initialization.
@@ -351,6 +353,7 @@ func (b *Barnard) OnUserChange(e *gumble.UserChangeEvent) {
 	audioNotification, hasAudioNotification := b.userAudioChangeNotification(e)
 	if e.User != nil {
 		b.UserConfig.UpdateUser(e.User)
+		b.passwordWorked(e)
 
 		// Check if user is joining a muted channel
 		if e.Type.Has(gumble.UserChangeConnected) || e.Type.Has(gumble.UserChangeChannel) {
@@ -617,6 +620,7 @@ func (b *Barnard) OnPermissionDenied(e *gumble.PermissionDeniedEvent) {
 		info = "nesting limit"
 	}
 	b.AddOutputLine(fmt.Sprintf("Permission denied: %s", info))
+	b.offerChannelPassword(e)
 }
 
 func (b *Barnard) OnUserList(e *gumble.UserListEvent) {
@@ -625,6 +629,9 @@ func (b *Barnard) OnUserList(e *gumble.UserListEvent) {
 }
 
 func (b *Barnard) OnACL(e *gumble.ACLEvent) {
+	if b.runPendingACL(e.ACL) {
+		return
+	}
 	if e.ACL != nil && e.ACL.Channel != nil {
 		b.AddOutputLine(fmt.Sprintf("Admin: received ACLs for %s", e.ACL.Channel.Name))
 	}
