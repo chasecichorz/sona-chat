@@ -397,6 +397,10 @@ func (b *Barnard) guiCommandJoin(ui *uiterm.Ui, args string) {
 		return
 	}
 	channel := b.guiChannel(args)
+	if channel == nil && strings.TrimSpace(args) != "" {
+		// Not a channel's number: a name or a path (join.go).
+		channel = findChannel(b.Client, args)
+	}
 	if channel == nil {
 		b.AddOutputLine("That channel is no longer there")
 		return
