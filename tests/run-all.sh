@@ -6,7 +6,8 @@
 #   tests/run-all.sh            all tests
 #   tests/run-all.sh window     only the tests whose name has "window"
 #
-# Results and build links go to /tmp/sona-chat-tests (SC_TEST_OUT to change).
+# Results and build links go to /tmp/sona-chat-tests (SC_TEST_OUT to change);
+# the tests' own folders are in /tmp/sona-chat-tests/private/tmp.
 # Nothing is played on the speakers: OpenAL Soft writes wave files.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -33,9 +34,10 @@ for t in mumble-server sqlite3 xdotool xprop pulseaudio import bwrap wine winese
     command -v "$t" > /dev/null || { echo "missing tool: $t"; exit 1; }
 done
 
-linux=$out/linux/bin/barnard-headless
-winclient=$out/win/test/barnard-headless.exe
-exe="$out/win/Sona Chat/SonaChat.exe"
+# Store paths: the tests' own /tmp is private (tests/private.sh).
+linux=$(readlink -f "$out/linux")/bin/barnard-headless
+winclient=$(readlink -f "$out/win")/test/barnard-headless.exe
+exe="$(readlink -f "$out/win")/Sona Chat/SonaChat.exe"
 
 results=()
 run() {

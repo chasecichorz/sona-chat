@@ -63,14 +63,12 @@ _server_once() {
 
 winpath() { printf 'Z:%s' "${1//\//\\}"; }
 
-WINE_BASE_OVERRIDES="mscoree=;mshtml=;plugplay.exe=d;winemenubuilder.exe=d"
+WINE_BASE_OVERRIDES="mscoree=;mshtml=;winemenubuilder.exe=d"
 
 # wine_prefix: a Wine prefix of its own with no sound driver at all, and
-# without the Mono and Gecko installers. Wine's plug and play service
-# (plugplay.exe) crashed at start in most runs inside tests/private.sh (its
-# /dev has no devices), and wineboot stopped half way with it, so it is
-# turned off; nothing here needs it. The prefix is still checked (Windows' sound device list,
-# MMDeviceEnumerator, must be registered) and made again, up to 3 times.
+# without the Mono and Gecko installers. The prefix is checked (Windows'
+# sound device list, MMDeviceEnumerator, must be registered) and made again
+# if wineboot stopped half way, up to 3 times.
 wine_prefix() {
     export WINEPREFIX=$T/wine WINEDEBUG=-all
     export WINEDLLOVERRIDES="$WINE_BASE_OVERRIDES;winealsa.drv=d;wineoss.drv=d;winepulse.drv=d"
@@ -91,7 +89,7 @@ wine_prefix() {
 }
 
 # wine_settle: wait for this prefix's Wine to finish its work. If it is
-# still busy after two minutes, this prefix's server (only this one:
+# still busy after two minutes (it should not be), this prefix's server (only this one:
 # WINEPREFIX is set) is told to stop; it saves the registry as it goes.
 wine_settle() {
     timeout 120 wineserver -w 2>/dev/null && return 0
