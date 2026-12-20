@@ -26,12 +26,23 @@ import (
 // the server has sent it.
 type pendingACLChange struct {
 	channelID uint32
-	apply     func(acl *gumble.ACL)
+	// apply changes the list; it returns false to send nothing back.
+	apply func(acl *gumble.ACL) bool
 }
 
 // changeACL asks the server for a channel's access list and runs apply on
 // it when it arrives (runPendingACL), then sends it back.
 func (b *Barnard) changeACL(ch *gumble.Channel, apply func(acl *gumble.ACL)) {
+	b.pendingACL = &pendingACLChange{channelID: ch.ID, apply: func(acl *gumble.ACL) bool {
+		apply(acl)
+		return true
+	}}
+	ch.RequestACL()
+}
+
+// withACL is changeACL for a change that may find nothing to do: apply
+// returns whether to send the list back.
+func (b *Barnard) withACL(ch *gumble.Channel, apply func(acl *gumble.ACL) bool) {
 	b.pendingACL = &pendingACLChange{channelID: ch.ID, apply: apply}
 	ch.RequestACL()
 }
@@ -44,8 +55,9 @@ func (b *Barnard) runPendingACL(acl *gumble.ACL) bool {
 		return false
 	}
 	b.pendingACL = nil
-	pending.apply(acl)
-	b.Client.Send(acl)
+	if pending.apply(acl) {
+		b.Client.Send(acl)
+	}
 	b.postUI(func() { b.adminACL = acl; b.UiAdmin.Rebuild(); b.Ui.Refresh() })
 	return true
 }
@@ -123,13 +135,14 @@ func (b *Barnard) channelPasswordItems(ch *gumble.Channel) []uiterm.TreeItem {
 		}},
 		adminItem{label: "Remove channel password", action: func() {
 			name := ch.Name
-			b.changeACL(ch, func(acl *gumble.ACL) {
+			b.withACL(ch, func(acl *gumble.ACL) bool {
 				if !hasPassword(acl) {
 					b.AddOutputLine(name + " has no password.")
-					return
+					return false
 				}
 				setPassword(acl, "")
 				b.AddOutputLine(fmt.Sprintf("Channel password removed for %s. Everyone can come in.", name))
+				return true
 			})
 		}},
 	}

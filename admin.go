@@ -163,8 +163,16 @@ func (b *Barnard) AdminItemBuild(item uiterm.TreeItem) []uiterm.TreeItem {
 	if children := b.adminUserItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Selected user admin actions", children: children})
 	}
+	if children := b.personItems(); len(children) > 0 {
+		items = append(items, adminItem{label: "Roles and permissions", children: children})
+	}
 	if children := b.adminChannelItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Channel admin actions", children: children})
+	}
+	if b.adminTargetUser == nil {
+		if children := b.serverAdminItems(); len(children) > 0 {
+			items = append(items, adminItem{label: "Server administrators", children: children})
+		}
 	}
 	if children := b.adminBanItems(); len(children) > 0 {
 		items = append(items, adminItem{label: "Ban list admin actions", children: children})

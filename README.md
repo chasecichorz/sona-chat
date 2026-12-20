@@ -11,6 +11,13 @@ a channel with yours. Someone refused at a password channel is asked for
 the password; the right one is saved for that server (Mumble's access
 tokens), a wrong one is not.
 
+People (`people.go`, Roles and permissions on a person): make someone a
+server administrator or an administrator of one channel, or take it away;
+allow, deny or leave to the channel each of: go in, speak, write messages,
+make channels, move people, mute and deafen, kick, ban; read back what a
+person has; list the server's administrators. Unregistered people can be
+registered first.
+
 Sona Chat is based on Barnard by Storm Dragon (git.stormux.org/storm/barnard),
 which continued bmmcginty's original Barnard. The Mumble connection, the
 stereo sound in both directions, file playback and recording are Barnard's
