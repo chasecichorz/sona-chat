@@ -106,7 +106,11 @@ func main() {
 	}
 	a.c = core.New(s, a, core.Options{})
 
-	pOleInitialize.Call(0)
+	// COM for UI Automation, MSAA and the file dialog, on the window's
+	// thread (single-threaded apartment). Not OleInitialize: nothing here
+	// needs OLE's clipboard or drag and drop.
+	const coinitApartmentThreaded = 0x2
+	pCoInitializeEx.Call(0, coinitApartmentThreaded)
 	icc := INITCOMMONCONTROLSEX{Size: uint32(unsafe.Sizeof(INITCOMMONCONTROLSEX{})), ICC: ICC_WIN95_CLASSES | ICC_STANDARD_CLASSES}
 	pInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&icc)))
 

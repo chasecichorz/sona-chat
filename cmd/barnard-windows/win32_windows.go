@@ -86,7 +86,7 @@ var (
 	pGetModuleHandleW           = kernel32.NewProc("GetModuleHandleW")
 	pSysAllocString             = oleaut32.NewProc("SysAllocString")
 	pSysFreeString              = oleaut32.NewProc("SysFreeString")
-	pOleInitialize              = ole32.NewProc("OleInitialize")
+	pCoInitializeEx             = ole32.NewProc("CoInitializeEx")
 	pAccessibleObjectFromWindow = oleacc.NewProc("AccessibleObjectFromWindow")
 	pUiaHostProviderFromHwnd    = uiacore.NewProc("UiaHostProviderFromHwnd")
 	pUiaRaiseNotificationEvent  = uiacore.NewProc("UiaRaiseNotificationEvent")
