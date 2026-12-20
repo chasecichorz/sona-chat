@@ -18,6 +18,8 @@ import (
 const (
 	FormatFLAC = "flac"
 	FormatOpus = "opus"
+	// FormatWAV is written by Barnard itself and needs no ffmpeg.
+	FormatWAV = "wav"
 )
 
 // maxQueuedSamples bounds the per-source mix backlog at roughly five seconds
@@ -25,6 +27,10 @@ const (
 // because the encoder stalled, and no amount of retained audio recovers the
 // timeline; keeping the newest is better than growing without bound.
 const maxQueuedSamples = 5 * gumble.AudioSampleRate * gumble.AudioChannels
+
+// FilePrefix starts every recording's file name. Barnard keeps
+// "barnard-recording"; Sona Chat sets its own.
+var FilePrefix = "barnard-recording"
 
 type Recorder struct {
 	path      string
@@ -34,6 +40,7 @@ type Recorder struct {
 
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
+	wav   *wavWriter
 
 	input chan sourceFrame
 	stop  chan struct{}
@@ -51,7 +58,7 @@ type sourceFrame struct {
 
 func New(directory string, format string, now time.Time, frameSize int, interval time.Duration) (*Recorder, error) {
 	format = NormalizeFormat(format)
-	if format != FormatFLAC && format != FormatOpus {
+	if format != FormatFLAC && format != FormatOpus && format != FormatWAV {
 		return nil, fmt.Errorf("unsupported recording format %q", format)
 	}
 	if frameSize <= 0 {
@@ -67,11 +74,34 @@ func New(directory string, format string, now time.Time, frameSize int, interval
 	if err != nil {
 		return nil, err
 	}
+	if format == FormatWAV {
+		wav, err := newWAVWriter(output)
+		if err != nil {
+			_ = output.Close()
+			_ = os.Remove(path)
+			return nil, err
+		}
+		recorder := &Recorder{
+			path:      path,
+			format:    format,
+			frameSize: frameSize,
+			interval:  interval,
+			stdin:     wav,
+			wav:       wav,
+			input:     make(chan sourceFrame, 512),
+			stop:      make(chan struct{}),
+			done:      make(chan struct{}),
+		}
+		go recorder.run()
+		return recorder, nil
+	}
 	args := ffmpegArgs(format)
 	cmd := exec.Command("ffmpeg", args...)
 	// Pass the reserved file descriptor directly to ffmpeg. The file is never
 	// reopened by pathname, preventing replacement between reservation and use.
-	cmd.ExtraFiles = []*os.File{output}
+	// Windows cannot pass extra descriptors, so there ffmpeg writes the
+	// reserved path itself (see ffmpegOutput).
+	ffmpegOutput(cmd, output, path)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		_ = output.Close()
@@ -141,7 +171,7 @@ func reservePath(directory string, now time.Time, format string) (string, error)
 }
 
 func UniquePath(directory string, now time.Time, format string) string {
-	base := fmt.Sprintf("barnard-recording-%s", now.Format("20060102-150405"))
+	base := fmt.Sprintf("%s-%s", FilePrefix, now.Format("20060102-150405"))
 	path := filepath.Join(directory, base+"."+format)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return path

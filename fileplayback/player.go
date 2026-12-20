@@ -160,27 +160,50 @@ func (p *Player) readFileAudio() {
 	p.mutex.Lock()
 	ctx := p.ctx
 	p.mutex.Unlock()
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	configureProcessGroup(cmd)
-	pipe, err := cmd.StdoutPipe()
-	if err != nil {
-		p.mutex.Lock()
-		p.playing = false
-		p.mutex.Unlock()
-		p.reportError(errors.New("failed to create ffmpeg pipe: " + err.Error()))
-		return
-	}
 
-	if err := cmd.Start(); err != nil {
+	var cmd *exec.Cmd
+	var pipe io.Reader
+	if NativeFormat(p.filename) {
+		// Decoded in Go: no ffmpeg needed for WAV, FLAC and Ogg Vorbis.
+		native, err := openNative(p.filename)
+		if err != nil {
+			p.mutex.Lock()
+			p.playing = false
+			p.mutex.Unlock()
+			p.reportError(err)
+			return
+		}
+		defer native.Close()
+		pipe = native
+	} else {
+		cmd = exec.CommandContext(ctx, "ffmpeg", args...)
+		configureProcessGroup(cmd)
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			p.mutex.Lock()
+			p.playing = false
+			p.mutex.Unlock()
+			p.reportError(errors.New("failed to create ffmpeg pipe: " + err.Error()))
+			return
+		}
+		pipe = stdout
+
+		if err := cmd.Start(); err != nil {
+			p.mutex.Lock()
+			p.playing = false
+			p.mutex.Unlock()
+			p.reportError(errors.New("failed to start ffmpeg: " + err.Error()))
+			return
+		}
 		p.mutex.Lock()
-		p.playing = false
+		p.cmd = cmd
 		p.mutex.Unlock()
-		p.reportError(errors.New("failed to start ffmpeg: " + err.Error()))
-		return
 	}
-	p.mutex.Lock()
-	p.cmd = cmd
-	p.mutex.Unlock()
+	waitCommand := func() {
+		if cmd != nil {
+			cmd.Wait()
+		}
+	}
 
 	// Stereo has 2 channels, so we need twice the buffer size
 	byteBuffer := make([]byte, frameSize*2*2) // frameSize * 2 channels * 2 bytes per sample
@@ -192,14 +215,14 @@ func (p *Player) readFileAudio() {
 		select {
 		case <-p.stopChan:
 			terminateProcessGroup(cmd)
-			cmd.Wait()
+			waitCommand()
 			return
 		case <-ticker.C:
 			n, err := io.ReadFull(pipe, byteBuffer)
 			if err != nil || n != len(byteBuffer) {
 				select {
 				case <-p.stopChan:
-					cmd.Wait()
+					waitCommand()
 					return
 				default:
 				}
@@ -211,7 +234,7 @@ func (p *Player) readFileAudio() {
 				if localPlayback != nil {
 					localPlayback(nil)
 				}
-				cmd.Wait()
+				waitCommand()
 				p.reportError(errors.New("file playback finished"))
 				return
 			}

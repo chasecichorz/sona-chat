@@ -94,6 +94,11 @@ func audioPacketDuration(packet *gumble.AudioPacket) time.Duration {
 	return time.Duration(frames) * time.Second / gumble.AudioSampleRate
 }
 
+// AllowMissingMicrophone lets New succeed without a capture device. The
+// stream then plays incoming audio and can still send file audio. The
+// terminal client keeps the old behaviour (false): no microphone is an error.
+var AllowMissingMicrophone = false
+
 var (
 	ErrState        = errors.New("gumbleopenal: invalid state")
 	ErrMic          = errors.New("gumbleopenal: microphone disconnected or misconfigured")
@@ -168,33 +173,51 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 		sourceChannels = 1
 		idev = openal.CaptureOpenDevice(devName, gumble.AudioSampleRate, inputFormat, captureBufferSize)
 	}
-	if idev == nil {
+	if idev == nil && !AllowMissingMicrophone {
 		log.Error("OpenAL capture: failed to open device %q", devName)
 		return nil, openInputDeviceError(devName, inputFormat)
 	}
-	if err := idev.Err(); err != nil {
-		idev.CaptureCloseDevice()
-		return nil, fmt.Errorf("%w: capture device %q: %v", ErrInputDevice, deviceName(devName), err)
+	if idev != nil {
+		if err := idev.Err(); err != nil {
+			idev.CaptureCloseDevice()
+			if !AllowMissingMicrophone {
+				return nil, fmt.Errorf("%w: capture device %q: %v", ErrInputDevice, deviceName(devName), err)
+			}
+			idev = nil
+		}
 	}
-	log.Info("OpenAL capture: opened device %q format=%v channels=%d", devName, inputFormat, sourceChannels)
+	if idev == nil {
+		// Listen-only: there is no microphone, but people can still be
+		// heard and files can still be sent (in stereo).
+		log.Warn("OpenAL capture: no capture device %q; continuing without a microphone", devName)
+		inputFormat = openal.FormatStereo16
+		sourceChannels = 2
+	} else {
+		log.Info("OpenAL capture: opened device %q format=%v channels=%d", devName, inputFormat, sourceChannels)
+	}
 
 	outName := ""
 	if outputDevice != nil {
 		outName = *outputDevice
 	}
+	closeCapture := func() {
+		if idev != nil {
+			idev.CaptureCloseDevice()
+		}
+	}
 	odev := openal.OpenDevice(outName)
 	if odev == nil {
-		idev.CaptureCloseDevice()
+		closeCapture()
 		return nil, openOutputDeviceError(outName)
 	}
 	if err := odev.Err(); err != nil {
-		idev.CaptureCloseDevice()
+		closeCapture()
 		odev.CloseDevice()
 		return nil, fmt.Errorf("%w: playback device %q: %v", ErrOutputDevice, deviceName(outName), err)
 	}
 
 	if test {
-		idev.CaptureCloseDevice()
+		closeCapture()
 		odev.CloseDevice()
 		return nil, nil
 	}
@@ -214,7 +237,7 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 	}
 
 	s.deviceSource = idev
-	if s.deviceSource == nil {
+	if s.deviceSource == nil && !AllowMissingMicrophone {
 		return nil, fmt.Errorf("%w: capture device %q is unavailable", ErrInputDevice, deviceName(devName))
 	}
 
@@ -245,6 +268,17 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 	})
 
 	return s, nil
+}
+
+// HasMicrophone reports whether a capture device is open. It is false only
+// when AllowMissingMicrophone let the stream start without one.
+func (s *Stream) HasMicrophone() bool {
+	return s.deviceSource != nil
+}
+
+// SourceChannels is 2 when the microphone is captured in stereo, 1 for mono.
+func (s *Stream) SourceChannels() int {
+	return s.sourceChannels
 }
 
 func (s *Stream) startRenderer() {
@@ -339,6 +373,7 @@ func (s *Stream) playLocalAudio(data []byte) {
 		if s.localSource == nil {
 			source := openal.NewSource()
 			source.SetGain(1)
+			source.SetDirectChannels(true)
 			s.localSource = &source
 			s.localBuffers = openal.NewBuffers(64)
 		}
@@ -463,12 +498,14 @@ func (s *Stream) StartSource(inputDevice *string) error {
 	if s.sourceStop != nil {
 		return ErrState
 	}
-	if s.deviceSource == nil {
+	if s.deviceSource == nil && !AllowMissingMicrophone {
 		return fmt.Errorf("%w: capture device %q is unavailable", ErrMic, deviceName(s.inputDeviceName))
 	}
-	s.deviceSource.CaptureStart()
-	if err := s.deviceSource.Err(); err != nil {
-		return fmt.Errorf("%w: starting capture device %q: %v", ErrMic, deviceName(s.inputDeviceName), err)
+	if s.deviceSource != nil {
+		s.deviceSource.CaptureStart()
+		if err := s.deviceSource.Err(); err != nil {
+			return fmt.Errorf("%w: starting capture device %q: %v", ErrMic, deviceName(s.inputDeviceName), err)
+		}
 	}
 	stop := make(chan bool)
 	done := make(chan struct{})
@@ -490,6 +527,9 @@ func (s *Stream) StopSource() error {
 	// The routine owns capture access; wait for it before closing/reusing it.
 	<-done
 	if s.deviceSource == nil {
+		if AllowMissingMicrophone {
+			return nil
+		}
 		return fmt.Errorf("%w: capture device %q is unavailable", ErrMic, deviceName(s.inputDeviceName))
 	}
 	s.deviceSource.CaptureStop()
@@ -529,6 +569,8 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 		var raw [maxBufferSize]byte
 		s.render(func() {
 			source = openal.NewSource()
+			// Keep left on the left and right on the right, exactly.
+			source.SetDirectChannels(true)
 			e.User.SetAudioSource(&source)
 			if e.User.LocallyMuted() {
 				source.SetGain(0)
@@ -918,7 +960,7 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 	}
 
 	reopened := false
-	if frameSize != s.sourceFrameSize {
+	if s.deviceSource != nil && frameSize != s.sourceFrameSize {
 		s.deviceSource.CaptureCloseDevice()
 		reopened = true
 		s.sourceFrameSize = frameSize
@@ -930,7 +972,7 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 			s.deviceSource = openal.CaptureOpenDevice(devName, gumble.AudioSampleRate, s.sourceFormat, captureBufferSize)
 		}
 	}
-	if s.deviceSource == nil {
+	if s.deviceSource == nil && !AllowMissingMicrophone {
 		return
 	}
 	// Reopening after an interval change creates a stopped capture device.
@@ -957,9 +999,12 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 			// available. PipeWire and PulseAudio do not guarantee that a Go
 			// ticker fires precisely on a capture-frame boundary.
 			hasMicInput := false
-			available := s.deviceSource.CapturedSamples()
+			var available uint32
+			if s.deviceSource != nil {
+				available = s.deviceSource.CapturedSamples()
+			}
 			var buff []byte
-			if available >= uint32(frameSize) {
+			if s.deviceSource != nil && available >= uint32(frameSize) {
 				buff = s.deviceSource.CaptureSamples(uint32(frameSize))
 			}
 			if len(buff) == sampleCount*2 {
