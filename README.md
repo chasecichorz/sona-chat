@@ -1,3 +1,22 @@
+# Sona Chat
+
+Sona Chat is a talking Mumble voice chat program for Windows, for people
+who use NVDA, JAWS or Narrator, in a plain Windows window.
+
+Sona Chat is based on Barnard by Storm Dragon (git.stormux.org/storm/barnard),
+which continued bmmcginty's original Barnard. The Mumble connection, the
+stereo sound in both directions, file playback and recording are Barnard's
+own code (the `core` package uses it); the window is in `cmd/barnard-windows`.
+
+- For users: README.txt (it is also in the zip file).
+- To build: `nix build` makes the zip file with SonaChat.exe;
+  `nix build .#barnard-linux` builds the shared code and Barnard for Linux.
+- Tests: the `tests` folder, each script says at the top how to run it.
+
+License: GPL-2.0-only, as Barnard (LICENSE).
+
+Barnard's own README follows.
+
 # Barnard
 
 ## Memorial (RIP Chris Brannon)

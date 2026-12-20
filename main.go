@@ -63,6 +63,14 @@ func setup_notify_runner(notifyCommand string) chan []string {
 // expandNotification replaces placeholders in one pass so text supplied for
 // one field cannot cause another placeholder to be expanded recursively.
 func expandNotification(template string, event []string) string {
+	// As in Sona's barnard-notify.patch: each placeholder is quoted by
+	// shellescape below. Quotes around a placeholder in the template
+	// (Barnard's own default has double quotes) would let "$(...)" in
+	// someone's chat message run as a command, so they are taken off first.
+	template = strings.NewReplacer(
+		"\"%event\"", "%event", "\"%who\"", "%who", "\"%what\"", "%what",
+		"'%event'", "%event", "'%who'", "%who", "'%what'", "%what",
+	).Replace(template)
 	return strings.NewReplacer(
 		"%event", shellescape.Quote(event[0]),
 		"%who", shellescape.Quote(event[1]),

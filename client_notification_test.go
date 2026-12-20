@@ -506,3 +506,13 @@ func TestUpdateUserChannel(t *testing.T) {
 		t.Fatalf("expected disconnected user channel to be removed, got %#v", got)
 	}
 }
+
+// Sona's barnard-notify.patch: quotes around a placeholder in the template
+// must not undo the shell quoting, or chat text could run as a command.
+func TestNotificationQuotedPlaceholdersStayQuoted(t *testing.T) {
+	got := expandNotification(`/x/sound.sh "%event" '%who' "%what"`, []string{"msg", "Bob", `$(touch /tmp/owned)`})
+	want := `/x/sound.sh msg Bob '$(touch /tmp/owned)'`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

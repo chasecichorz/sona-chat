@@ -209,7 +209,7 @@ status() {
 }
 
 if is_function "$1" ; then
-    eval "$1" "$1" "$2" "$3" &> /dev/null
+    "$1" "$1" "$2" "$3" &> /dev/null
 else
     echo "The given barnard event has not yet been added."
 fi
