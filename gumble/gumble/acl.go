@@ -18,45 +18,58 @@ type ACL struct {
 }
 
 func (a *ACL) writeMessage(client *Client) error {
-	packet := MumbleProto.ACL{
-		ChannelId:   &a.Channel.ID,
-		Groups:      make([]*MumbleProto.ACL_ChanGroup, len(a.Groups)),
-		Acls:        make([]*MumbleProto.ACL_ChanACL, len(a.Rules)),
-		InheritAcls: &a.Inherits,
-		Query:       proto.Bool(false),
-	}
-
-	for i, group := range a.Groups {
-		packet.Groups[i] = &MumbleProto.ACL_ChanGroup{
-			Name:        &group.Name,
-			Inherit:     &group.InheritUsers,
-			Inheritable: &group.Inheritable,
+	// Only the channel's own groups and rules go back, as Mumble's own
+	// client sends them. The server adds every rule it is sent to the
+	// channel itself, so inherited ones sent back would be copied down
+	// from the parent channel each time the list is saved. A group is
+	// sent when it is the channel's own, or changes an inherited one.
+	groups := make([]*MumbleProto.ACL_ChanGroup, 0, len(a.Groups))
+	for _, group := range a.Groups {
+		if group.Inherited && group.InheritUsers && group.Inheritable &&
+			len(group.UsersAdd) == 0 && len(group.UsersRemove) == 0 {
+			continue
+		}
+		g := &MumbleProto.ACL_ChanGroup{
+			Name:        proto.String(group.Name),
+			Inherit:     proto.Bool(group.InheritUsers),
+			Inheritable: proto.Bool(group.Inheritable),
 			Add:         make([]uint32, 0, len(group.UsersAdd)),
 			Remove:      make([]uint32, 0, len(group.UsersRemove)),
 		}
 		for _, user := range group.UsersAdd {
-			packet.Groups[i].Add = append(packet.Groups[i].Add, user.UserID)
+			g.Add = append(g.Add, user.UserID)
 		}
 		for _, user := range group.UsersRemove {
-			packet.Groups[i].Remove = append(packet.Groups[i].Remove, user.UserID)
+			g.Remove = append(g.Remove, user.UserID)
 		}
+		groups = append(groups, g)
 	}
-
-	for i, rule := range a.Rules {
-		packet.Acls[i] = &MumbleProto.ACL_ChanACL{
-			ApplyHere: &rule.AppliesCurrent,
-			ApplySubs: &rule.AppliesChildren,
+	rules := make([]*MumbleProto.ACL_ChanACL, 0, len(a.Rules))
+	for _, rule := range a.Rules {
+		if rule.Inherited {
+			continue
+		}
+		r := &MumbleProto.ACL_ChanACL{
+			ApplyHere: proto.Bool(rule.AppliesCurrent),
+			ApplySubs: proto.Bool(rule.AppliesChildren),
 			Grant:     proto.Uint32(uint32(rule.Granted)),
 			Deny:      proto.Uint32(uint32(rule.Denied)),
 		}
 		if rule.User != nil {
-			packet.Acls[i].UserId = &rule.User.UserID
+			r.UserId = proto.Uint32(rule.User.UserID)
 		}
 		if rule.Group != nil {
-			packet.Acls[i].Group = &rule.Group.Name
+			r.Group = proto.String(rule.Group.Name)
 		}
+		rules = append(rules, r)
 	}
-
+	packet := MumbleProto.ACL{
+		ChannelId:   proto.Uint32(a.Channel.ID),
+		Groups:      groups,
+		Acls:        rules,
+		InheritAcls: proto.Bool(a.Inherits),
+		Query:       proto.Bool(false),
+	}
 	return client.Conn.WriteProto(&packet)
 }
 

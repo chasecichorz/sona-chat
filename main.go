@@ -62,6 +62,11 @@ func setup_notify_runner(notifyCommand string) chan []string {
 
 // expandNotification replaces placeholders in one pass so text supplied for
 // one field cannot cause another placeholder to be expanded recursively.
+// soundScript is where this build's event sound script is. A package such
+// as Sona's sets it at build time (-ldflags "-X main.soundScript=..."); a
+// saved command that names the usual place then runs that copy.
+var soundScript = "/usr/share/barnard/barnard-sound.sh"
+
 func expandNotification(template string, event []string) string {
 	// As in Sona's barnard-notify.patch: each placeholder is quoted by
 	// shellescape below. Quotes around a placeholder in the template
@@ -70,6 +75,7 @@ func expandNotification(template string, event []string) string {
 	template = strings.NewReplacer(
 		"\"%event\"", "%event", "\"%who\"", "%who", "\"%what\"", "%what",
 		"'%event'", "%event", "'%who'", "%who", "'%what'", "%what",
+		"/usr/share/barnard/barnard-sound.sh", soundScript,
 	).Replace(template)
 	return strings.NewReplacer(
 		"%event", shellescape.Quote(event[0]),

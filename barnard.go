@@ -100,6 +100,11 @@ type Barnard struct {
 	adminBanList       gumble.BanList
 	adminUserList      gumble.RegisteredUsers
 	adminACL           *gumble.ACL
+	// A change waiting for a channel's access list (channels.go): it runs
+	// when the server sends that list.
+	pendingACL *pendingACLChange
+	// A channel password just tried: saved once it lets us in.
+	pendingToken *pendingToken
 
 	reconnectStop     chan struct{}
 	reconnectStopOnce sync.Once

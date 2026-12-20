@@ -1,7 +1,15 @@
 # Sona Chat
 
 Sona Chat is a talking Mumble voice chat program for Windows, for people
-who use NVDA, JAWS or Narrator, in a plain Windows window.
+who use NVDA, JAWS or Narrator, in a plain Windows window. On Linux, Sona
+builds Barnard for the terminal from this code too, with the control link
+(`gui.go`, `--gui-fd`) that Sona's Sona Chat window drives.
+
+Channels (`channels.go`, in Barnard's actions menu): set or remove a
+channel password, channel information, a channel's position, and linking
+a channel with yours. Someone refused at a password channel is asked for
+the password; the right one is saved for that server (Mumble's access
+tokens), a wrong one is not.
 
 Sona Chat is based on Barnard by Storm Dragon (git.stormux.org/storm/barnard),
 which continued bmmcginty's original Barnard. The Mumble connection, the
