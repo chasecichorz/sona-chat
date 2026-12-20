@@ -1,0 +1,194 @@
+// Sona Chat: the window, its menus and dialogs, written as a
+// classic Windows resource script. Standard dialogs and controls are what
+// NVDA, JAWS and Narrator read best: each box has a text label just before
+// it, which screen readers use as its name, and Tab goes through the
+// controls in the order they are written here.
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+#pragma code_page(65001)
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "barnard.manifest"
+
+1 ICON "barnard.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Sona Chat"
+      VALUE "FileDescription", "Sona Chat, the talking Mumble client"
+      VALUE "FileVersion", "0.1.0"
+      VALUE "InternalName", "SonaChat"
+      VALUE "LegalCopyright", "GPL-2.0-only. Based on Barnard by Storm Dragon, which continued bmmcginty's original Barnard."
+      VALUE "OriginalFilename", "SonaChat.exe"
+      VALUE "ProductName", "Sona Chat"
+      VALUE "ProductVersion", "0.1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+
+IDM_MAIN MENU
+BEGIN
+  POPUP "&Server"
+  BEGIN
+    MENUITEM "&Connect to the selected server\tEnter", CMD_CONNECT
+    MENUITEM "&Disconnect", CMD_DISCONNECT
+    MENUITEM SEPARATOR
+    MENUITEM "&New server...", CMD_ADD_SERVER
+    MENUITEM "&Edit server...", CMD_EDIT_SERVER
+    MENUITEM "&Remove server", CMD_REMOVE_SERVER
+    MENUITEM SEPARATOR
+    MENUITEM "Se&ttings...", CMD_SETTINGS
+    MENUITEM SEPARATOR
+    MENUITEM "E&xit", CMD_EXIT
+  END
+  POPUP "&Audio"
+  BEGIN
+    MENUITEM "Sound de&vices...", CMD_DEVICES
+    MENUITEM SEPARATOR
+    MENUITEM "&Talk on or off", CMD_TALK
+    MENUITEM "&Mute myself", CMD_SELF_MUTE
+    MENUITEM "&Deafen myself", CMD_SELF_DEAFEN
+    MENUITEM SEPARATOR
+    MENUITEM "Microphone &louder", CMD_MIC_UP
+    MENUITEM "Microphone &quieter", CMD_MIC_DOWN
+    MENUITEM SEPARATOR
+    MENUITEM "&Play a file in stereo...", CMD_PLAY_FILE
+    MENUITEM "&Stop the file", CMD_STOP_FILE
+    MENUITEM "&Record on or off", CMD_RECORD
+    MENUITEM SEPARATOR
+    MENUITEM "&Noise suppression", CMD_NOISE
+    MENUITEM "&Automatic microphone level", CMD_AGC
+  END
+  POPUP "&People"
+  BEGIN
+    MENUITEM "&Join this channel\tEnter", CMD_JOIN
+    MENUITEM "Send a &private message...", CMD_PM
+    MENUITEM SEPARATOR
+    MENUITEM "&Louder for me", CMD_LOUDER
+    MENUITEM "&Quieter for me", CMD_QUIETER
+    MENUITEM "&Normal volume", CMD_RESET_VOLUME
+    MENUITEM "&Mute for me", CMD_MUTE_FOR_ME
+  END
+  POPUP "&View"
+  BEGIN
+    MENUITEM "Go to the &server list\tCtrl+1", CMD_GO_SERVERS
+    MENUITEM "Go to &who is here\tCtrl+2", CMD_GO_TREE
+    MENUITEM "Go to the chat &history\tCtrl+3", CMD_GO_HISTORY
+    MENUITEM "Go to the &message box\tCtrl+4", CMD_GO_MESSAGE
+    MENUITEM SEPARATOR
+    MENUITEM "&Times in the chat history", CMD_TIMESTAMPS
+    MENUITEM "&Clear the chat history", CMD_CLEAR
+    MENUITEM "Say the s&tatus", CMD_STATUS
+  END
+  POPUP "&Help"
+  BEGIN
+    MENUITEM "&Keys and help", CMD_KEYS
+    MENUITEM "&About Sona Chat", CMD_ABOUT
+  END
+END
+
+IDD_MAIN DIALOGEX 0, 0, 440, 280
+STYLE DS_SHELLFONT | WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
+CAPTION "Sona Chat"
+MENU IDM_MAIN
+FONT 9, "Segoe UI"
+BEGIN
+  LTEXT "Server &list", IDC_SERVERS_LABEL, 7, 7, 160, 9
+  LISTBOX IDC_SERVERS, 7, 18, 160, 60, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP | WS_BORDER
+  PUSHBUTTON "&Connect", IDC_CONNECT, 7, 82, 38, 14
+  PUSHBUTTON "&New server...", IDC_ADD, 48, 82, 50, 14
+  PUSHBUTTON "&Edit...", IDC_EDIT, 101, 82, 32, 14
+  PUSHBUTTON "&Remove", IDC_REMOVE, 136, 82, 31, 14
+  LTEXT "&Who is here", IDC_TREE_LABEL, 7, 102, 160, 9
+  CONTROL "", IDC_TREE, "SysTreeView32", TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP, 7, 113, 160, 160
+  LTEXT "Chat histor&y", IDC_HISTORY_LABEL, 175, 7, 258, 9
+  EDITTEXT IDC_HISTORY, 175, 18, 258, 225, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+  LTEXT "&Type a message", IDC_MESSAGE_LABEL, 175, 248, 258, 9
+  EDITTEXT IDC_MESSAGE, 175, 259, 258, 14, ES_AUTOHSCROLL | WS_TABSTOP
+END
+
+IDD_SERVER DIALOGEX 0, 0, 230, 168
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Server"
+FONT 9, "Segoe UI"
+BEGIN
+  LTEXT "&Name, as the list shows it", -1, 7, 7, 216, 9
+  EDITTEXT IDC_SRV_NAME, 7, 18, 216, 14, ES_AUTOHSCROLL
+  LTEXT "&Address, for example sonalinux.com", -1, 7, 36, 216, 9
+  EDITTEXT IDC_SRV_HOST, 7, 47, 216, 14, ES_AUTOHSCROLL
+  LTEXT "&Port, usually 64738", -1, 7, 65, 216, 9
+  EDITTEXT IDC_SRV_PORT, 7, 76, 60, 14, ES_NUMBER
+  LTEXT "Your name on this server. Leave it &empty for your usual name", -1, 7, 94, 216, 9
+  EDITTEXT IDC_SRV_USER, 7, 105, 216, 14, ES_AUTOHSCROLL
+  LTEXT "Pass&word, if the server needs one", -1, 7, 123, 216, 9
+  EDITTEXT IDC_SRV_PASSWORD, 7, 134, 216, 14, ES_AUTOHSCROLL | ES_PASSWORD
+  DEFPUSHBUTTON "OK", IDOK, 119, 150, 50, 14
+  PUSHBUTTON "Cancel", IDCANCEL, 173, 150, 50, 14
+END
+
+IDD_SETTINGS DIALOGEX 0, 0, 280, 345
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Settings"
+FONT 9, "Segoe UI"
+BEGIN
+  LTEXT "Your &name on Mumble", -1, 7, 7, 266, 9
+  EDITTEXT IDC_SET_NAME, 7, 18, 266, 14, ES_AUTOHSCROLL
+  LTEXT "&Microphone", -1, 7, 36, 266, 9
+  COMBOBOX IDC_SET_INPUT, 7, 47, 266, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "&Speakers or headphones", -1, 7, 65, 266, 9
+  COMBOBOX IDC_SET_OUTPUT, 7, 76, 266, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "Microphone &volume in percent, 0 to 100", -1, 7, 94, 266, 9
+  EDITTEXT IDC_SET_MICVOL, 7, 105, 50, 14, ES_NUMBER
+  AUTOCHECKBOX "Play &event sounds", IDC_SET_SOUNDS, 7, 123, 266, 10
+  LTEXT "Event sound v&olume in percent, 0 to 100", -1, 7, 137, 266, 9
+  EDITTEXT IDC_SET_SOUNDVOL, 7, 148, 50, 14, ES_NUMBER
+  AUTOCHECKBOX "Rea&d events and messages with my screen reader", IDC_SET_SPEAK, 7, 166, 266, 10
+  AUTOCHECKBOX "Noise suppression for the m&icrophone", IDC_SET_NOISE, 7, 179, 266, 10
+  AUTOCHECKBOX "&Automatic microphone level", IDC_SET_AGC, 7, 192, 266, 10
+  AUTOCHECKBOX "Remember whether I was &talking", IDC_SET_REMEMBER, 7, 205, 266, 10
+  LTEXT "Folder for &recordings", -1, 7, 219, 266, 9
+  EDITTEXT IDC_SET_RECDIR, 7, 230, 266, 14, ES_AUTOHSCROLL
+  LTEXT "Recording &format", -1, 7, 248, 266, 9
+  COMBOBOX IDC_SET_RECFMT, 7, 259, 120, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  AUTOCHECKBOX "&Use a talk key that works in every program", IDC_SET_TALKON, 7, 277, 266, 10
+  LTEXT "Talk &key. Press the key you want here", -1, 7, 291, 140, 9
+  CONTROL "", IDC_SET_TALKKEY, "msctls_hotkey32", WS_BORDER | WS_TABSTOP, 150, 289, 123, 14
+  AUTORADIOBUTTON "&Press once to talk, again to stop", IDC_SET_TOGGLE, 7, 307, 140, 10, WS_GROUP | WS_TABSTOP
+  AUTORADIOBUTTON "Talk only while I &hold the key", IDC_SET_HOLD, 150, 307, 123, 10
+  DEFPUSHBUTTON "OK", IDOK, 169, 324, 50, 14, WS_GROUP
+  PUSHBUTTON "Cancel", IDCANCEL, 223, 324, 50, 14
+END
+
+IDD_MESSAGE DIALOGEX 0, 0, 260, 66
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Private message"
+FONT 9, "Segoe UI"
+BEGIN
+  LTEXT "&Message", IDC_MSG_LABEL, 7, 7, 246, 9
+  EDITTEXT IDC_MSG_TEXT, 7, 18, 246, 14, ES_AUTOHSCROLL
+  DEFPUSHBUTTON "&Send", IDOK, 149, 46, 50, 14
+  PUSHBUTTON "Cancel", IDCANCEL, 203, 46, 50, 14
+END
+
+IDD_TEXT DIALOGEX 0, 0, 320, 260
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sona Chat"
+FONT 9, "Segoe UI"
+BEGIN
+  LTEXT "Text", IDC_TEXT_LABEL, 7, 7, 306, 9
+  EDITTEXT IDC_TEXT_BODY, 7, 18, 306, 217, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+  DEFPUSHBUTTON "Close", IDCANCEL, 263, 240, 50, 14
+END
