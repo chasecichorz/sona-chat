@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"sync"
+	"time"
 	"unicode"
 
 	"git.stormux.org/storm/barnard/config"
@@ -111,6 +112,9 @@ type Barnard struct {
 	reconnectStopOnce sync.Once
 	reconnectMutex    sync.Mutex
 	reconnecting      bool
+	// When this connection was made, so a reconnect can tell a connection
+	// that lasted from one that was thrown off at once (reconnectDelay).
+	connectedAt time.Time
 }
 
 // cleanupConnectionAudio releases connection-owned audio resources before a
@@ -238,6 +242,9 @@ func (b *Barnard) isConnected() bool {
 func (b *Barnard) setConnected(connected bool) {
 	b.stateMutex.Lock()
 	b.Connected = connected
+	if connected {
+		b.connectedAt = time.Now()
+	}
 	if !connected {
 		b.unmuteOnUndeafen = false
 		b.transmitOnUndeafen = false
