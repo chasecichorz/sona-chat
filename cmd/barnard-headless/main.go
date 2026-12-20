@@ -10,7 +10,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"git.stormux.org/storm/barnard/automation"
@@ -20,7 +22,28 @@ import (
 	"git.stormux.org/storm/barnard/settings"
 )
 
-type ui struct{ log *automation.Log }
+type ui struct {
+	log *automation.Log
+	// Answers for channel password questions, from "admin answer" steps.
+	mu      sync.Mutex
+	answers []string
+}
+
+// AskChannelPassword answers with the next "admin answer", or cancels.
+func (u *ui) AskChannelPassword(channel string, wrong bool, answer func(string)) {
+	if wrong {
+		u.log.Add("line", "password question: wrong, asked again for "+channel)
+	} else {
+		u.log.Add("line", "password question for "+channel)
+	}
+	u.mu.Lock()
+	next := ""
+	if len(u.answers) > 0 {
+		next, u.answers = u.answers[0], u.answers[1:]
+	}
+	u.mu.Unlock()
+	go answer(next)
+}
 
 func (u *ui) Line(text string, speak bool) {
 	kind := "line"
@@ -35,6 +58,7 @@ type target struct {
 	c     *core.Core
 	s     *settings.Settings
 	log   *automation.Log
+	ui    *ui
 	trust bool
 	quit  chan struct{}
 }
@@ -137,6 +161,120 @@ func (t *target) Check(name string) error {
 }
 func (t *target) Quit() { close(t.quit) }
 
+// Admin runs an "admin" step:
+//
+//	admin answer PASSWORD            the next password question's answer
+//	admin password CHANNEL PASSWORD  admin remove-password CHANNEL
+//	admin info CHANNEL               admin position CHANNEL NUMBER
+//	admin link CHANNEL               admin unlink CHANNEL
+//	admin register PERSON            admin roles PERSON
+//	admin server-admin PERSON on|off admin channel-admin PERSON on|off
+//	admin allow|deny|default PERSON NUMBER (a permission, from 0)
+//	admin list-admins
+func (t *target) Admin(arg string) error {
+	f := strings.Fields(arg)
+	if len(f) == 0 {
+		return errors.New("admin what?")
+	}
+	channel := func(name string) (uint32, error) {
+		if id, ok := t.c.ChannelByName(name); ok {
+			return id, nil
+		}
+		return 0, fmt.Errorf("no channel %q", name)
+	}
+	person := func(name string) (uint32, error) {
+		if s, ok := t.c.UserByName(name); ok {
+			return s, nil
+		}
+		return 0, fmt.Errorf("no person %q", name)
+	}
+	need := func(n int) error {
+		if len(f) < n {
+			return fmt.Errorf("admin %s needs %d words", f[0], n-1)
+		}
+		return nil
+	}
+	switch f[0] {
+	case "answer":
+		if err := need(2); err != nil {
+			return err
+		}
+		t.ui.mu.Lock()
+		t.ui.answers = append(t.ui.answers, f[1])
+		t.ui.mu.Unlock()
+		return nil
+	case "list-admins":
+		t.c.ListServerAdmins()
+		return nil
+	}
+	if err := need(2); err != nil {
+		return err
+	}
+	switch f[0] {
+	case "password", "remove-password", "info", "position", "link", "unlink":
+		id, err := channel(f[1])
+		if err != nil {
+			return err
+		}
+		switch f[0] {
+		case "password":
+			if err := need(3); err != nil {
+				return err
+			}
+			t.c.SetChannelPassword(id, f[2])
+		case "remove-password":
+			t.c.SetChannelPassword(id, "")
+		case "info":
+			t.c.ChannelInfo(id)
+		case "position":
+			if err := need(3); err != nil {
+				return err
+			}
+			n, err := strconv.Atoi(f[2])
+			if err != nil {
+				return err
+			}
+			t.c.SetChannelPosition(id, int32(n))
+		case "link":
+			t.c.SetLinked(id, true)
+		case "unlink":
+			t.c.SetLinked(id, false)
+		}
+		return nil
+	}
+	s, err := person(f[1])
+	if err != nil {
+		return err
+	}
+	switch f[0] {
+	case "register":
+		t.c.Register(s)
+	case "roles":
+		t.c.SayPerson(s)
+	case "server-admin", "channel-admin":
+		if err := need(3); err != nil {
+			return err
+		}
+		if f[0] == "server-admin" {
+			t.c.SetServerAdmin(s, f[2] == "on")
+		} else {
+			t.c.SetChannelAdmin(s, f[2] == "on")
+		}
+	case "allow", "deny", "default":
+		if err := need(3); err != nil {
+			return err
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil {
+			return err
+		}
+		t.c.SetPermission(s, n, f[0])
+	default:
+		return fmt.Errorf("unknown admin step %q", f[0])
+	}
+	return nil
+}
+
 func main() {
 	script := flag.String("script", "", "automation script to run")
 	logPath := flag.String("log", "", "write the history to this file (default: standard output)")
@@ -176,8 +314,9 @@ func main() {
 		os.Exit(2)
 	}
 	log.Add("line", "Settings: "+path)
-	c := core.New(s, &ui{log: log}, core.Options{})
-	t := &target{c: c, s: s, log: log, trust: *trust, quit: make(chan struct{})}
+	theUI := &ui{log: log}
+	c := core.New(s, theUI, core.Options{})
+	t := &target{c: c, s: s, log: log, ui: theUI, trust: *trust, quit: make(chan struct{})}
 	if *script == "" {
 		fmt.Fprintln(os.Stderr, "barnard-headless needs -script FILE")
 		os.Exit(2)

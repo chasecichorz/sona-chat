@@ -46,6 +46,12 @@ type Target interface {
 
 // Log collects history lines so a script can wait for them, and writes
 // each one to a file.
+// Admin is a Target that can also run "admin" steps: passwords, roles and
+// permissions (see barnard-headless).
+type Admin interface {
+	Admin(arg string) error
+}
+
 type Log struct {
 	mu    sync.Mutex
 	lines []string
@@ -175,6 +181,13 @@ func Run(script io.Reader, t Target, log *Log) error {
 			}
 		case "check":
 			err = t.Check(arg)
+		case "admin":
+			// Channel and people administration (core/admin.go).
+			if a, ok := t.(Admin); ok {
+				err = a.Admin(arg)
+			} else {
+				err = fmt.Errorf("this program has no admin steps")
+			}
 		case "quit":
 			log.Add("step", "script finished")
 			t.Quit()

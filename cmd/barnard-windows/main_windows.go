@@ -805,12 +805,15 @@ func (a *app) treeMenu() {
 		item(CMD_QUIETER, "&Quieter for me, everyone here")
 		item(CMD_RESET_VOLUME, "&Normal volume, everyone here")
 	}
+	if a.c.Connected() {
+		a.adminMenu(menu, n)
+	}
 	var r RECT
 	a.tree.itemRect(&r)
 	pt := struct{ X, Y int32 }{r.Left + 20, r.Bottom}
 	pClientToScreen.Call(a.tree.hwnd, uintptr(unsafe.Pointer(&pt)))
 	cmd, _, _ := pTrackPopupMenu.Call(menu, TPM_RETURNCMD|TPM_LEFTALIGN, uintptr(pt.X), uintptr(pt.Y), 0, a.hwnd, 0)
-	if cmd != 0 {
+	if cmd != 0 && !a.adminCommand(n, int(cmd)) {
 		a.command(int(cmd), 0, 0)
 	}
 }

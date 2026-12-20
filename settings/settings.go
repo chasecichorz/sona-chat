@@ -86,6 +86,9 @@ type serverAudio struct {
 	Host  string
 	Port  int
 	Users []*userAudio
+	// Channel passwords that worked on this server (Mumble's access
+	// tokens), sent at every connection. The same field as Barnard's.
+	Tokens []string `toml:",omitempty"`
 }
 
 // Data is everything in the settings file.
@@ -428,5 +431,38 @@ func (s *Settings) SetUserAudio(address, username string, a UserAudio) error {
 	defer s.mu.Unlock()
 	u := s.findUserLocked(address, username)
 	u.Boost, u.Volume, u.LocallyMuted = a.Boost, a.Volume, a.LocallyMuted
+	return s.saveLocked()
+}
+
+func (s *Settings) findServerLocked(address string) *serverAudio {
+	host, port := splitHostPort(address)
+	for _, candidate := range s.Servers {
+		if candidate.Host == host && candidate.Port == port {
+			return candidate
+		}
+	}
+	srv := &serverAudio{Host: host, Port: port}
+	s.Servers = append(s.Servers, srv)
+	return srv
+}
+
+// GetTokens returns the channel passwords saved for a server.
+func (s *Settings) GetTokens(address string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.findServerLocked(address).Tokens...)
+}
+
+// AddToken saves a channel password for a server, once.
+func (s *Settings) AddToken(address, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	srv := s.findServerLocked(address)
+	for _, t := range srv.Tokens {
+		if t == token {
+			return nil
+		}
+	}
+	srv.Tokens = append(srv.Tokens, token)
 	return s.saveLocked()
 }

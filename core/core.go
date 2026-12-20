@@ -93,6 +93,11 @@ type Core struct {
 	mutedChannels      map[uint32]bool
 	userChannels       map[uint32]uint32
 
+	// Channel passwords and access list changes (admin.go).
+	adminMu      sync.Mutex
+	pendingACL   *pendingACL
+	pendingToken *pendingToken
+
 	recMu             sync.Mutex
 	recorder          *recording.Recorder
 	recordingStarting bool
@@ -318,6 +323,8 @@ func (c *Core) dial(server settings.SavedServer, gen int) error {
 	config.DisableUDP = c.opts.DisableUDP
 	config.Attach(gumbleutil.AutoBitrate)
 	config.Attach(&listener{c: c, gen: gen})
+	// Channel passwords that worked before on this server (admin.go).
+	config.Tokens = gumble.AccessTokens(c.S.GetTokens(server.Address()))
 
 	var certPtr *tls.Certificate
 	if cert, err := c.S.EnsureCertificate(); err == nil {
@@ -695,6 +702,7 @@ func (l *listener) OnUserChange(e *gumble.UserChangeEvent) {
 	if u == nil {
 		return
 	}
+	c.passwordWorked(e)
 	client := e.Client
 	self := client.Self
 	if e.Type.Has(gumble.UserChangeConnected) || e.Type.Has(gumble.UserChangeChannel) {
@@ -805,10 +813,11 @@ func (l *listener) OnPermissionDenied(e *gumble.PermissionDeniedEvent) {
 		info = "too many channels inside each other"
 	}
 	l.c.line("Not allowed: "+info, true)
+	l.c.offerChannelPassword(e)
 }
 
 func (l *listener) OnUserList(e *gumble.UserListEvent)                       {}
-func (l *listener) OnACL(e *gumble.ACLEvent)                                 {}
+func (l *listener) OnACL(e *gumble.ACLEvent)                                 { l.c.runPendingACL(e.ACL) }
 func (l *listener) OnBanList(e *gumble.BanListEvent)                         {}
 func (l *listener) OnContextActionChange(e *gumble.ContextActionChangeEvent) {}
 

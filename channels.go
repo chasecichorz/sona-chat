@@ -17,7 +17,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	"git.stormux.org/storm/barnard/aclutil"
 	"git.stormux.org/storm/barnard/gumble/gumble"
 	"git.stormux.org/storm/barnard/uiterm"
 )
@@ -33,18 +35,28 @@ type pendingACLChange struct {
 // changeACL asks the server for a channel's access list and runs apply on
 // it when it arrives (runPendingACL), then sends it back.
 func (b *Barnard) changeACL(ch *gumble.Channel, apply func(acl *gumble.ACL)) {
-	b.pendingACL = &pendingACLChange{channelID: ch.ID, apply: func(acl *gumble.ACL) bool {
+	b.withACL(ch, func(acl *gumble.ACL) bool {
 		apply(acl)
 		return true
-	}}
-	ch.RequestACL()
+	})
 }
 
 // withACL is changeACL for a change that may find nothing to do: apply
-// returns whether to send the list back.
+// returns whether to send the list back. Mumble servers take only a few
+// messages in quick succession and drop the rest without a word: when the
+// list doesn't come, that is said.
 func (b *Barnard) withACL(ch *gumble.Channel, apply func(acl *gumble.ACL) bool) {
-	b.pendingACL = &pendingACLChange{channelID: ch.ID, apply: apply}
+	p := &pendingACLChange{channelID: ch.ID, apply: apply}
+	b.pendingACL = p
 	ch.RequestACL()
+	time.AfterFunc(6*time.Second, func() {
+		b.postUI(func() {
+			if b.pendingACL == p {
+				b.pendingACL = nil
+				b.AddOutputLine("The server didn't answer. Wait a moment and try again.")
+			}
+		})
+	})
 }
 
 // runPendingACL runs the waiting change when its channel's list arrives.
@@ -62,71 +74,17 @@ func (b *Barnard) runPendingACL(acl *gumble.ACL) bool {
 	return true
 }
 
-// isPasswordRule says whether a rule is one of the two a channel password
-// is made of (see the top of this file).
-func isPasswordRule(rule *gumble.ACLRule) bool {
-	if rule == nil || rule.Inherited || rule.User != nil || rule.Group == nil {
-		return false
-	}
-	name := rule.Group.Name
-	if name == gumble.ACLGroupEveryone {
-		return rule.Denied == gumble.PermissionEnter && rule.Granted == 0
-	}
-	return strings.HasPrefix(name, "#") && rule.Granted == gumble.PermissionEnter && rule.Denied == 0
-}
-
-// hasPassword says whether a channel's own access list has a password.
-func hasPassword(acl *gumble.ACL) bool {
-	for _, rule := range acl.Rules {
-		if isPasswordRule(rule) && strings.HasPrefix(rule.Group.Name, "#") {
-			return true
-		}
-	}
-	return false
-}
-
-// setPassword replaces the channel's password, or takes it away when
-// password is "". Every other rule stays as it was.
-func setPassword(acl *gumble.ACL, password string) {
-	kept := make([]*gumble.ACLRule, 0, len(acl.Rules)+2)
-	for _, rule := range acl.Rules {
-		if !isPasswordRule(rule) {
-			kept = append(kept, rule)
-		}
-	}
-	if password != "" {
-		kept = append(kept,
-			&gumble.ACLRule{AppliesCurrent: true, Group: &gumble.ACLGroup{Name: gumble.ACLGroupEveryone},
-				Denied: gumble.PermissionEnter},
-			&gumble.ACLRule{AppliesCurrent: true, Group: &gumble.ACLGroup{Name: "#" + password},
-				Granted: gumble.PermissionEnter})
-	}
-	acl.Rules = kept
-}
-
-// validPassword says what is wrong with a password, or "" when it is fine.
-// A space would split it in Mumble's group name.
-func validPassword(password string) string {
-	if password == "" {
-		return "the password can't be empty"
-	}
-	if strings.ContainsAny(password, " \t\r\n") {
-		return "the password can't have spaces in it"
-	}
-	return ""
-}
-
 func (b *Barnard) channelPasswordItems(ch *gumble.Channel) []uiterm.TreeItem {
 	return []uiterm.TreeItem{
 		adminItem{label: "Set channel password", action: func() {
 			b.promptSecret("New password for "+ch.Name, func(password string) {
-				if problem := validPassword(password); problem != "" {
+				if problem := aclutil.ValidPassword(password); problem != "" {
 					b.AddOutputLine("Channel password not set: " + problem)
 					return
 				}
 				name := ch.Name
 				b.changeACL(ch, func(acl *gumble.ACL) {
-					setPassword(acl, password)
+					aclutil.SetPassword(acl, password)
 					b.AddOutputLine(fmt.Sprintf("Channel password set for %s. Only people who give it can come in.", name))
 				})
 				// You know it, so you can always come back in.
@@ -136,11 +94,11 @@ func (b *Barnard) channelPasswordItems(ch *gumble.Channel) []uiterm.TreeItem {
 		adminItem{label: "Remove channel password", action: func() {
 			name := ch.Name
 			b.withACL(ch, func(acl *gumble.ACL) bool {
-				if !hasPassword(acl) {
+				if !aclutil.HasPassword(acl) {
 					b.AddOutputLine(name + " has no password.")
 					return false
 				}
-				setPassword(acl, "")
+				aclutil.SetPassword(acl, "")
 				b.AddOutputLine(fmt.Sprintf("Channel password removed for %s. Everyone can come in.", name))
 				return true
 			})
