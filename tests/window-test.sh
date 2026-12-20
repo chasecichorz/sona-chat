@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# The window test: SonaChat.exe under Wine, on a hidden display of its own.
+#
+#   tests/private.sh tests/window-test.sh PATH/TO/SonaChat.exe PATH/TO/barnard-headless
+#
+# SonaChat.exe ("Alice") runs a script that drives its own window: it checks
+# that every control has a name, connects from the server list, joins a
+# channel from the tree, sends and receives chat and private messages. A
+# headless client ("Bob", the same core on Linux) answers. Then real key
+# presses are typed into the window on the hidden display (xdotool, only on
+# that display): Ctrl+T to talk, F1 and Escape, Ctrl+1 and M to mute
+# yourself, Ctrl+4 and typing a message with an M in it, Enter to send.
+# Then Bob plays a left-only and a right-only file and SonaChat.exe records
+# what it hears, which must still be stereo. Last, SonaChat.exe starts once
+# with no settings at all, and must write Sona's first settings to the
+# private %APPDATA%\Sona Chat.
+#
+# Needs: wine, Xvfb, xdotool, xprop, mumble-server, sqlite3, python3.
+set -euo pipefail
+exe=$(readlink -f "${1:?path to SonaChat.exe}")
+bob=$(readlink -f "${2:?path to barnard-headless}")
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/lib.sh"
+
+private_folders "${BW_TEST_DIR:-/tmp/bwwin}"
+python3 -I "$here/stereo_tool.py" make "$T"
+start_server
+wine_prefix
+
+# The hidden display.
+disp=:$((70 + RANDOM % 20))
+while [ -e "/tmp/.X${disp#:}-lock" ]; do disp=:$((${disp#:} + 1)); done
+Xvfb "$disp" -screen 0 1280x800x24 -nolisten tcp > "$T/xvfb.log" 2>&1 &
+pids+=("$!")
+export DISPLAY=$disp
+for _ in $(seq 50); do xprop -root > /dev/null 2>&1 && break; sleep 0.1; done
+xprop -root > /dev/null || { echo "no display"; exit 1; }
+echo "Hidden display $DISPLAY"
+
+client_settings "$T/a" Alice wine
+client_settings "$T/b" Bob
+
+cat > "$T/a/script.txt" <<EOF
+check names
+check settings-file
+connect Local
+join Stereo
+check tree
+wait Bob joined Stereo 60
+say hello from the window
+wait Bob: hello back 30
+wait Private message from Bob: a secret 30
+pm Bob got it
+check speech
+check status
+# Now the outside types real keys into the window.
+wait Bob: keys arrived 90
+record
+wait Recording to 15
+say ready for stereo
+wait Bob: done 60
+record
+wait Recording saved 15
+quit
+EOF
+cat > "$T/b/script.txt" <<EOF
+connect Local
+join Stereo
+wait Alice: hello from the window 60
+say hello back
+pm Alice a secret
+wait Private message from Alice: got it 30
+wait Alice: my message, typed with real keys 90
+say keys arrived
+wait Alice: ready for stereo 30
+play $T/left.wav
+wait The file has finished playing 20
+sleep 0.5
+play $T/right.wav
+wait The file has finished playing 20
+sleep 1
+say done
+sleep 2
+quit
+EOF
+
+SONA_CHAT_CONFIG_DIR=$(winpath "$T/a") ALSOFT_CONF=$(winpath "$T/a/alsoft.conf") \
+    wine "$exe" -trust -script "$(winpath "$T/a/script.txt")" -log "$(winpath "$T/a/log.txt")" \
+    > "$T/a/stdout.txt" 2>&1 &
+a_pid=$!; pids+=("$a_pid")
+sleep 4
+SONA_CHAT_CONFIG_DIR=$T/b ALSOFT_CONF=$T/b/alsoft.conf \
+    "$bob" -trust -script "$T/b/script.txt" -log "$T/b/log.txt" > "$T/b/stdout.txt" 2>&1 &
+b_pid=$!; pids+=("$b_pid")
+
+# Wait for the script to reach the keyboard part.
+for _ in $(seq 120); do
+    grep -q "step check status" "$T/a/log.txt" 2>/dev/null && break
+    sleep 0.5
+done
+sleep 1
+win=$(xdotool search --onlyvisible --name '^Sona Chat' | tail -1 || true)
+if [ -z "$win" ]; then
+    echo "The window was not found on the hidden display"; exit 1
+fi
+echo "Window $win: $(xdotool getwindowname "$win")"
+import -window root "$T/window.png" 2>/dev/null || true
+# Real key presses (XTEST) go to the focused window of the hidden display.
+xdotool windowfocus "$win" 2>/dev/null || true
+sleep 0.5
+echo "Focused window: $(xdotool getwindowfocus getwindowname 2>/dev/null || true)"
+xdotool key ctrl+t       # talk: there is no microphone here
+sleep 1
+xdotool key F1           # the keys help opens
+sleep 1.5
+help=""
+if xdotool search --onlyvisible --name '^Keys and help$' > /dev/null 2>&1; then help="Keys and help"; fi
+echo "After F1 the open window is: ${help:-none}"
+import -window root "$T/help.png" 2>/dev/null || true
+xdotool key Escape       # and Escape closes it
+sleep 1
+if xdotool search --onlyvisible --name '^Keys and help$' > /dev/null 2>&1; then
+    echo "Escape did not close the help"; help=""
+fi
+xdotool key ctrl+1       # to the server list
+sleep 0.5
+xdotool key m            # M outside a text box: mute yourself
+sleep 1
+xdotool key ctrl+4       # to the message box
+sleep 0.5
+xdotool type --delay 30 "my message, typed with real keys"
+xdotool key Return
+sleep 1
+
+status=0
+wait "$b_pid" || { echo "Bob's script failed"; status=1; }
+for _ in $(seq 40); do kill -0 "$a_pid" 2>/dev/null || break; sleep 0.5; done
+echo "--- SonaChat.exe (Alice) log ---"; cat "$T/a/log.txt" || true
+echo "--- Bob log ---"; cat "$T/b/log.txt" || true
+grep -q "^.* line PASSED" "$T/a/log.txt" || { echo "SonaChat.exe's script did not pass"; status=1; }
+grep -q "Could not start talking: no microphone was found" "$T/a/log.txt" \
+    && echo "Ctrl+T reached Sona Chat (no microphone in the test, as expected)" \
+    || { echo "Ctrl+T did not reach Sona Chat"; status=1; }
+[ "$help" = "Keys and help" ] && echo "F1 opened Keys and help" || { echo "F1 did not open the help"; status=1; }
+grep -q "has no name" "$T/a/log.txt" && status=1
+grep -q "You muted yourself" "$T/a/log.txt" && echo "M on the server list muted Alice" \
+    || { echo "M on the server list did not mute"; status=1; }
+echo "--- what SonaChat.exe recorded ---"
+python3 -I "$here/stereo_tool.py" measure "$(ls "$T/a/recordings"/*.wav | head -1)" || status=1
+echo "--- what SonaChat.exe's OpenAL played (wave backend) ---"
+python3 -I "$here/stereo_tool.py" measure "$T/a/played.wav" || status=1
+echo "--- settings file SonaChat.exe wrote ---"
+cat "$T/a/sona-chat.toml"
+
+# A first start, as a new user: no settings folder given, so SonaChat.exe
+# uses %APPDATA% of the private Wine prefix. It does not connect.
+printf 'check settings-file\nquit\n' > "$T/first.txt"
+ALSOFT_CONF=$(winpath "$T/a/alsoft.conf") timeout 120 wine "$exe" -script "$(winpath "$T/first.txt")" \
+    -log "$(winpath "$T/first-log.txt")" > "$T/first-out.txt" 2>&1 || true
+cat "$T/first-log.txt" || true
+first=$(ls "$WINEPREFIX"/drive_c/users/*/AppData/Roaming/"Sona Chat"/sona-chat.toml 2>/dev/null | head -1)
+if [ -n "$first" ] && grep -q "Host = 'sonalinux.com'" "$first" && grep -q "Name = 'Sona'" "$first" \
+    && grep -q "^Username = '.\+'" "$first"; then
+    echo "First start wrote %APPDATA%\\Sona Chat\\sona-chat.toml with the Sona server and the account name"
+else
+    echo "First start did not write the expected settings in %APPDATA%"; status=1
+fi
+exit $status
