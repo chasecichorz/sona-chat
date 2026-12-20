@@ -35,7 +35,8 @@ type Barnard struct {
 	Stream             *gumbleopenal.Stream
 	connectionMutex    sync.RWMutex
 	Tx                 bool
-	AutoTransmit       bool // auto-start transmission on connect
+	AutoTransmit       bool   // auto-start transmission on connect
+	JoinChannel        string // the channel to go into at the first connection (join.go)
 	Connected          bool
 	unmuteOnUndeafen   bool
 	transmitOnUndeafen bool

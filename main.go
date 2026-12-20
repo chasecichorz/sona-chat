@@ -120,6 +120,7 @@ func main() {
 	profile := flag.Bool("profile", false, "add http server to serve profiles")
 	noiseSuppressionEnabled := flag.Bool("noise-suppression", false, "enable noise suppression for microphone input")
 	autoTransmit := flag.Bool("auto-transmit", false, "start transmitting immediately on connect")
+	joinChannel := flag.String("channel", os.Getenv("SONA_CHAT_CHANNEL"), "the channel to go into once connected (a name, or a path such as Games/Poker)")
 	toneTest := flag.Bool("tone-test", false, "send a 440 Hz test tone instead of microphone (bypasses soundcard)")
 	toneTestOutput := flag.String("tone-out", "incoming.pcm", "file to save incoming audio to in tone-test mode")
 	tcpOnly := flag.Bool("tcp", false, "disable UDP, force audio through TCP tunnel")
@@ -224,6 +225,7 @@ func main() {
 		UserConfig:      userConfig,
 		Address:         *server,
 		AutoTransmit:    *autoTransmit,
+		JoinChannel:     *joinChannel,
 		ToneTest:        *toneTest,
 		ToneTestOutput:  *toneTestOutput,
 		MutedChannels:   make(map[uint32]bool),

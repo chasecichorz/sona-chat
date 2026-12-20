@@ -197,6 +197,7 @@ func (b *Barnard) OnConnect(e *gumble.ConnectEvent) {
 		b.AddOutputLine(fmt.Sprintf("Welcome message: %s", wmsg))
 	}
 
+	b.joinStartChannel()
 	b.startConfiguredTransmission()
 }
 
