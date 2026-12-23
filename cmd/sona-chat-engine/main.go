@@ -140,6 +140,7 @@ func main() {
 	soundVolume := flag.Int("sound-volume", 50, "volume of the event sounds, percent (0: none)")
 	logLevel := flag.String("log", "warn", "log level: debug, info, warn, error")
 	logFile := flag.String("logfile", "", "write logs to this file")
+	noSave := flag.Bool("no-save", false, "read the settings but never write them (a second window beside the usual one)")
 	showVersion := flag.Bool("version", false, "say the version and exit")
 	flag.Parse()
 
@@ -288,6 +289,9 @@ func main() {
 	// in Barnard's own layout (package config), so terminal Barnard reads
 	// it as before.
 	s := settings.NewWithSaver(data, func(d settings.Data) error {
+		if *noSave {
+			return nil
+		}
 		cfg.SetAudioState(d.MicVolume, d.NoiseSuppressionEnabled, d.AGCEnabled,
 			d.RememberTransmissionState, d.TransmissionActive)
 		d.EachUserAudio(func(addr, user string, a settings.UserAudio) {
