@@ -123,6 +123,20 @@ type Settings struct {
 	Data
 	mu   sync.Mutex
 	path string
+	// saver, when set, keeps the settings somewhere else than
+	// sona-chat.toml (see NewWithSaver).
+	saver func(Data) error
+}
+
+// NewWithSaver makes settings that are kept by save instead of in a
+// sona-chat.toml: Sona Chat's Linux engine keeps them in Barnard's own
+// ~/.barnard.toml, which the Linux window and terminal Barnard share. save
+// is called with the settings, under the lock, after every change.
+func NewWithSaver(d Data, save func(Data) error) *Settings {
+	if d.Hotkeys == (Hotkeys{}) {
+		d.Hotkeys = DefaultHotkeys()
+	}
+	return &Settings{Data: d, saver: save}
 }
 
 // DefaultHotkeys are Sona's Barnard keys, the Windows way.
@@ -326,6 +340,9 @@ func (s *Settings) Save() error {
 }
 
 func (s *Settings) saveLocked() error {
+	if s.saver != nil {
+		return s.saver(s.Data)
+	}
 	if s.path == "" {
 		return errors.New("no settings file")
 	}
@@ -465,4 +482,52 @@ func (s *Settings) AddToken(address, token string) error {
 	}
 	srv.Tokens = append(srv.Tokens, token)
 	return s.saveLocked()
+}
+
+// SeedUserAudio and SeedToken fill in remembered volumes and channel
+// passwords read from elsewhere (Barnard's settings), without saving.
+func (s *Settings) SeedUserAudio(address, username string, a UserAudio) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.findUserLocked(address, username)
+	u.Boost, u.Volume, u.LocallyMuted = a.Boost, a.Volume, a.LocallyMuted
+}
+
+func (s *Settings) SeedToken(address, token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	srv := s.findServerLocked(address)
+	for _, t := range srv.Tokens {
+		if t == token {
+			return
+		}
+	}
+	srv.Tokens = append(srv.Tokens, token)
+}
+
+// EachUserAudio and EachToken go through what is remembered, for a saver.
+func (d Data) EachUserAudio(f func(address, username string, a UserAudio)) {
+	for _, srv := range d.Servers {
+		if srv == nil {
+			continue
+		}
+		address := net.JoinHostPort(srv.Host, strconv.Itoa(srv.Port))
+		for _, u := range srv.Users {
+			if u != nil {
+				f(address, u.Username, UserAudio{Boost: u.Boost, Volume: u.Volume, LocallyMuted: u.LocallyMuted})
+			}
+		}
+	}
+}
+
+func (d Data) EachToken(f func(address, token string)) {
+	for _, srv := range d.Servers {
+		if srv == nil {
+			continue
+		}
+		address := net.JoinHostPort(srv.Host, strconv.Itoa(srv.Port))
+		for _, t := range srv.Tokens {
+			f(address, t)
+		}
+	}
 }

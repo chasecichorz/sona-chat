@@ -628,3 +628,97 @@ func (c *Config) AddToken(address, token string) ([]string, error) {
 	s.Tokens = append(s.Tokens, token)
 	return append([]string(nil), s.Tokens...), c.saveConfigLocked()
 }
+
+// ---- for Sona Chat's Linux engine (cmd/sona-chat-engine) ----
+//
+// The engine is Sona Chat's own core (package core, the same as the Windows
+// window) and keeps the person's settings in this file, so that the window
+// and terminal Barnard share one ~/.barnard.toml as before.
+
+// UserAudio is the remembered volume and mute of one person on one server.
+type UserAudio struct {
+	Host         string
+	Port         int
+	Username     string
+	Boost        uint16
+	Volume       float32
+	LocallyMuted bool
+}
+
+// AllUserAudio lists every person remembered on every server.
+func (c *Config) AllUserAudio() []UserAudio {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []UserAudio
+	for _, s := range c.config.Servers {
+		if s == nil {
+			continue
+		}
+		for _, u := range s.Users {
+			if u == nil {
+				continue
+			}
+			out = append(out, UserAudio{Host: s.Host, Port: s.Port, Username: u.Username,
+				Boost: u.Boost, Volume: u.Volume, LocallyMuted: u.LocallyMuted})
+		}
+	}
+	return out
+}
+
+// AllTokens lists the channel passwords saved for each server, by
+// host:port.
+func (c *Config) AllTokens() map[string][]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string][]string{}
+	for _, s := range c.config.Servers {
+		if s == nil || len(s.Tokens) == 0 {
+			continue
+		}
+		address := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
+		out[address] = append([]string(nil), s.Tokens...)
+	}
+	return out
+}
+
+// SetUserAudio remembers one person's volume and mute, without saving.
+func (c *Config) SetUserAudio(address, username string, boost uint16, volume float32, muted bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	u := c.findUser(address, username)
+	u.Boost, u.Volume, u.LocallyMuted = boost, volume, muted
+}
+
+// SetToken keeps a channel password for a server, once, without saving.
+func (c *Config) SetToken(address, token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.findServer(address)
+	for _, t := range s.Tokens {
+		if t == token {
+			return
+		}
+	}
+	s.Tokens = append(s.Tokens, token)
+}
+
+// SetAudioState sets the microphone level and the switches the engine
+// changes, without saving.
+func (c *Config) SetAudioState(micVolume float32, noise, agc, remember, transmitting bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.config.MicVolume = &micVolume
+	c.config.NoiseSuppressionEnabled = &noise
+	c.config.AGCEnabled = &agc
+	c.config.RememberTransmissionState = &remember
+	if !remember {
+		transmitting = false
+	}
+	c.config.TransmissionActive = &transmitting
+}
+
+// Path is the settings file.
+func (c *Config) Path() string { return c.fn }
+
+// ResolvePath puts the home folder in for ~/ and $HOME, as Barnard does.
+func ResolvePath(path string) string { return resolvePath(path) }

@@ -21,7 +21,7 @@ echo "Building (Linux shared code, SonaChat.exe, test tools)"
 env -u DISPLAY -u WAYLAND_DISPLAY nix build -o "$out/linux" .#barnard-linux || exit 1
 env -u DISPLAY -u WAYLAND_DISPLAY nix build -o "$out/win" .#sona-chat || exit 1
 # Result links keep the tools from being cleaned away while the tests run.
-tools=(murmur sqlite xdotool xprop pulseaudio imagemagick bubblewrap wineWow64Packages.unstable)
+tools=(murmur sqlite xdotool xprop pulseaudio imagemagick bubblewrap openssl wineWow64Packages.unstable)
 path=""
 for t in "${tools[@]}"; do
     env -u DISPLAY -u WAYLAND_DISPLAY nix build --inputs-from . -o "$out/tool-$t" "nixpkgs#$t" || exit 1
@@ -36,6 +36,7 @@ done
 
 # Store paths: the tests' own /tmp is private (tests/private.sh).
 linux=$(readlink -f "$out/linux")/bin/barnard-headless
+engine=$(readlink -f "$out/linux")/bin/sona-chat-engine
 winclient=$(readlink -f "$out/win")/test/barnard-headless.exe
 exe="$(readlink -f "$out/win")/Sona Chat/SonaChat.exe"
 
@@ -68,6 +69,7 @@ run admin-wine        "$here/admin-test.sh" wine "$winclient"
 run sounds-linux      "$here/sounds-test.sh" linux "$linux"
 run sounds-wine       "$here/sounds-test.sh" wine "$winclient"
 run window-wine       "$here/window-test.sh" "$exe" "$linux"
+run engine-linux      "$here/engine-test.sh" "$engine"
 
 echo
 printf '%s\n' "${results[@]}"
