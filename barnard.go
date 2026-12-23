@@ -25,6 +25,12 @@ type TreeItem struct {
 }
 
 type Barnard struct {
+	// audioIntervalFlag is -audio-interval when it was given; it wins over
+	// the settings' AudioInterval (quality.go).
+	audioIntervalFlag time.Duration
+	// serverMaxBitrate is the server's bandwidth limit, 0 if not known.
+	serverMaxBitrate int
+
 	Config     *gumble.Config
 	UserConfig *config.Config
 	Hotkeys    *config.Hotkeys

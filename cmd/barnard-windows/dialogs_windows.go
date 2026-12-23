@@ -10,7 +10,9 @@ import (
 	"time"
 	"unsafe"
 
+	"git.stormux.org/storm/barnard/core"
 	"git.stormux.org/storm/barnard/gumble/go-openal/openal"
+	"git.stormux.org/storm/barnard/gumble/gumbleutil"
 	"git.stormux.org/storm/barnard/keys"
 	"git.stormux.org/storm/barnard/settings"
 )
@@ -199,6 +201,24 @@ var settingsEdit struct {
 	// focusDevices opens the dialog on the microphone choice (Audio menu,
 	// Sound devices).
 	focusDevices bool
+	// focusQuality opens it on the audio quality (Audio menu, Audio
+	// quality); quality is what was chosen, and qualityChanged whether it
+	// differs from before.
+	focusQuality   bool
+	quality        gumbleutil.Quality
+	qualityChanged bool
+}
+
+// The packet lengths in the Audio packet length box: 0 is automatic.
+var packetChoices = []int{0, 10, 20, 40, 60}
+
+func indexOf[T comparable](list []T, v T) int {
+	for i, x := range list {
+		if x == v {
+			return i
+		}
+	}
+	return 0
 }
 
 // deviceLists returns OpenAL's microphones and outputs, without the
@@ -242,13 +262,27 @@ func (a *app) devicesDialog() {
 	a.settingsDialog()
 }
 
+// qualityDialog is Audio, Audio quality: the settings, with the focus on
+// the audio quality and the choices after it.
+func (a *app) qualityDialog() {
+	settingsEdit.focusQuality = true
+	defer func() { settingsEdit.focusQuality = false }()
+	a.settingsDialog()
+}
+
 func (a *app) settingsDialog() {
 	settingsEdit.inputs, settingsEdit.outputs = deviceLists()
 	settingsEdit.formats = []string{"wav", "flac", "opus"}
-	settingsEdit.ok, settingsEdit.changedDevices = false, false
+	settingsEdit.ok, settingsEdit.changedDevices, settingsEdit.qualityChanged = false, false, false
 	dialogBox(a.hwnd, IDD_SETTINGS, settingsProcCallback)
 	if !settingsEdit.ok {
 		return
+	}
+	if settingsEdit.qualityChanged {
+		// Saved, and used at once while connected; the history says how.
+		if _, err := a.c.SetQuality(settingsEdit.quality); err != nil {
+			a.addLine(time.Now(), "Could not save the audio quality: "+err.Error(), true)
+		}
 	}
 	a.c.ApplySettings()
 	a.registerTalkKey()
@@ -337,9 +371,38 @@ var settingsProcCallback = syscall.NewCallback(func(h HWND, msg uint32, wparam, 
 		} else {
 			pCheckRadioButton.Call(h, IDC_SET_TOGGLE, IDC_SET_HOLD, IDC_SET_TOGGLE)
 		}
+		q := core.QualityOf(s.Data)
+		qualityBox := dlgItem(h, IDC_SET_QUALITY)
+		for _, c := range gumbleutil.QualityChoices {
+			sendMessage(qualityBox, CB_ADDSTRING, 0, ptr(gumbleutil.ChoiceLabel(c)))
+		}
+		sendMessage(qualityBox, CB_SETCURSEL, uintptr(indexOf(gumbleutil.QualityChoices, q.Choice)), 0)
+		kbps := q.CustomKbps
+		if kbps <= 0 {
+			kbps = 64
+		}
+		setText(dlgItem(h, IDC_SET_KBPS), strconv.Itoa(kbps))
+		channelBox := dlgItem(h, IDC_SET_CHANNELS)
+		sendMessage(channelBox, CB_ADDSTRING, 0, ptr("Stereo, when the microphone or the file is stereo"))
+		sendMessage(channelBox, CB_ADDSTRING, 0, ptr("Mono, one channel, a little less data"))
+		if q.Mono {
+			sendMessage(channelBox, CB_SETCURSEL, 1, 0)
+		} else {
+			sendMessage(channelBox, CB_SETCURSEL, 0, 0)
+		}
+		packetBox := dlgItem(h, IDC_SET_PACKET)
+		for _, ms := range packetChoices {
+			sendMessage(packetBox, CB_ADDSTRING, 0, ptr(gumbleutil.IntervalLabel(ms)))
+		}
+		sendMessage(packetBox, CB_SETCURSEL, uintptr(indexOf(packetChoices, q.IntervalMs)), 0)
 		if settingsEdit.focusDevices {
 			setText(h, "Settings: sound devices")
 			focusControl(h, dlgItem(h, IDC_SET_INPUT))
+			return 0
+		}
+		if settingsEdit.focusQuality {
+			setText(h, "Settings: audio quality")
+			focusControl(h, qualityBox)
 			return 0
 		}
 		return 1
@@ -383,6 +446,22 @@ var settingsProcCallback = syscall.NewCallback(func(h HWND, msg uint32, wparam, 
 				focusControl(h, dlgItem(h, IDC_SET_TALKKEY))
 				return 1
 			}
+			q := core.QualityOf(s.Data)
+			before := q
+			q.Choice = gumbleutil.QualityChoices[max(0, comboIndex(dlgItem(h, IDC_SET_QUALITY)))]
+			kbps, err := strconv.Atoi(strings.TrimSpace(getText(dlgItem(h, IDC_SET_KBPS))))
+			if q.Choice == gumbleutil.QualityCustom && (err != nil || kbps < 8 || kbps > 510) {
+				messageBox(h, "A custom bitrate is a number of kilobits from 8 to 510.", "Settings", MB_OK|MB_ICONWARNING)
+				focusControl(h, dlgItem(h, IDC_SET_KBPS))
+				return 1
+			}
+			if err == nil && kbps >= 8 && kbps <= 510 {
+				q.CustomKbps = kbps
+			}
+			q.Mono = comboIndex(dlgItem(h, IDC_SET_CHANNELS)) == 1
+			q.IntervalMs = packetChoices[max(0, comboIndex(dlgItem(h, IDC_SET_PACKET)))]
+			settingsEdit.quality = q
+			settingsEdit.qualityChanged = q != before
 			format := settingsEdit.formats[max(0, comboIndex(dlgItem(h, IDC_SET_RECFMT)))]
 			settingsEdit.changedDevices = input != s.InputDevice || output != s.OutputDevice
 			_ = s.Update(func(s *settings.Settings) {

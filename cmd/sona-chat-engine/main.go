@@ -131,7 +131,7 @@ func main() {
 	fifo := flag.String("fifo", "", "a command pipe: commands, one per line, as on the control link")
 	guiFd := flag.Int("gui-fd", -1, "file descriptor of the window's control link")
 	buffers := flag.Int("buffers", 16, "number of audio buffers")
-	audioInterval := flag.Int("audio-interval", 10, "outgoing audio packet length in ms (10, 20, 40 or 60)")
+	audioInterval := flag.Int("audio-interval", 10, "outgoing audio packet length in ms (10, 20, 40 or 60) when the settings' AudioInterval is automatic")
 	jitterBuffer := flag.Int("jitter-buffer", 40, "incoming audio buffer in ms (0, 20, 40 or 60)")
 	noiseFlag := flag.Bool("noise-suppression", false, "turn noise suppression on")
 	autoTransmit := flag.Bool("auto-transmit", false, "start talking once connected")
@@ -266,7 +266,12 @@ func main() {
 	if d := cfg.GetOutputDevice(); d != nil {
 		outDev = *d
 	}
+	quality, kbps, mono, intervalMs := cfg.GetAudioQuality()
 	data := settings.Data{
+		AudioQuality:              quality,
+		AudioBitrate:              kbps,
+		SendMono:                  mono,
+		AudioInterval:             intervalMs,
 		Username:                  server.Username,
 		DefaultServer:             server.Address(),
 		AudioDriver:               driver,
@@ -298,6 +303,7 @@ func main() {
 			cfg.SetUserAudio(addr, user, a.Boost, a.Volume, a.LocallyMuted)
 		})
 		d.EachToken(func(addr, token string) { cfg.SetToken(addr, token) })
+		cfg.SetAudioQuality(d.AudioQuality, d.AudioBitrate, d.SendMono, d.AudioInterval)
 		return cfg.SaveConfig()
 	})
 	for _, a := range cfg.AllUserAudio() {

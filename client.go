@@ -15,7 +15,12 @@ import (
 
 func (b *Barnard) start() {
 	b.reconnectStop = make(chan struct{})
-	b.Config.Attach(gumbleutil.AutoBitrate)
+	// The bitrate: the settings' AudioQuality, never above the server's
+	// limit (quality.go).
+	b.Config.Attach(gumbleutil.Listener{
+		Connect:      func(e *gumble.ConnectEvent) { b.qualityAtConnect(e.Client, e.MaximumBitrate) },
+		ServerConfig: func(e *gumble.ServerConfigEvent) { b.qualityServerChange(e.Client, e.MaximumBitrate) },
+	})
 	b.Config.Attach(b)
 	b.Config.Address = b.Address
 	// Channel passwords given before on this server (channels.go).
@@ -102,6 +107,8 @@ func (b *Barnard) connect(reconnect bool) bool {
 	stream.AttachStream(b.Client)
 	stream.SetNoiseProcessor(b.NoiseSuppressor)
 	stream.SetAGCEnabled(b.UserConfig.GetAGCEnabled())
+	_, _, mono, _ := b.UserConfig.GetAudioQuality()
+	stream.SetSendMono(mono)
 	stream.SetErrorFunc(func(err error) {
 		if err != nil {
 			b.AddOutputLine(fmt.Sprintf("Microphone: %s", err.Error()))

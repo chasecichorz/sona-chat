@@ -70,6 +70,7 @@ run sounds-linux      "$here/sounds-test.sh" linux "$linux"
 run sounds-wine       "$here/sounds-test.sh" wine "$winclient"
 run window-wine       "$here/window-test.sh" "$exe" "$linux"
 run engine-linux      "$here/engine-test.sh" "$engine"
+run quality-linux     "$here/quality-test.sh" "$engine"
 
 echo
 printf '%s\n' "${results[@]}"

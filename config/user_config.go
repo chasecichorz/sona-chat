@@ -37,6 +37,14 @@ type exportableConfig struct {
 	Certificate               *string
 	RecordingFormat           *string
 	RecordingDirectory        *string
+	// The quality of what you send (Sona Chat's Audio quality): auto,
+	// highest, high, medium, low or custom; the custom kilobits; mono
+	// sending; the packet length in milliseconds (0: automatic, or the
+	// -audio-interval option).
+	AudioQuality  *string `toml:",omitempty"`
+	AudioBitrate  *int    `toml:",omitempty"`
+	SendMono      *bool   `toml:",omitempty"`
+	AudioInterval *int    `toml:",omitempty"`
 }
 
 type server struct {
@@ -715,6 +723,47 @@ func (c *Config) SetAudioState(micVolume float32, noise, agc, remember, transmit
 		transmitting = false
 	}
 	c.config.TransmissionActive = &transmitting
+}
+
+// AudioQuality is the quality of what you send, as kept in the file:
+// choice ("" when not set), custom kilobits, mono sending and the packet
+// length in milliseconds (0 when not set).
+func (c *Config) GetAudioQuality() (choice string, kbps int, mono bool, intervalMs int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.config.AudioQuality != nil {
+		choice = *c.config.AudioQuality
+	}
+	if c.config.AudioBitrate != nil {
+		kbps = *c.config.AudioBitrate
+	}
+	if c.config.SendMono != nil {
+		mono = *c.config.SendMono
+	}
+	if c.config.AudioInterval != nil {
+		intervalMs = *c.config.AudioInterval
+	}
+	return
+}
+
+// SetAudioQuality keeps the quality of what you send, without saving.
+// Settings at their first values are left out of the file.
+func (c *Config) SetAudioQuality(choice string, kbps int, mono bool, intervalMs int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.config.AudioQuality, c.config.AudioBitrate, c.config.SendMono, c.config.AudioInterval = nil, nil, nil, nil
+	if choice != "" && choice != "auto" {
+		c.config.AudioQuality = &choice
+	}
+	if kbps > 0 {
+		c.config.AudioBitrate = &kbps
+	}
+	if mono {
+		c.config.SendMono = &mono
+	}
+	if intervalMs > 0 {
+		c.config.AudioInterval = &intervalMs
+	}
 }
 
 // Path is the settings file.

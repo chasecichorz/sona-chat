@@ -10,7 +10,9 @@
 # presses are typed into the window on the hidden display (xdotool, only on
 # that display): Ctrl+T to talk, F1 and Escape, Ctrl+1 and M to mute
 # yourself, Ctrl+Alt+T (the talk key from any program), Ctrl+4 and typing
-# a message with an M in it, Enter to send.
+# a message with an M in it, Enter to send; Audio, Audio quality, Down to
+# Medium and Enter. The quality is also set by the script (High, mono), and
+# the status must say it.
 # Then Bob plays a left-only and a right-only file and SonaChat.exe records
 # what it hears, which must still be stereo. Last, SonaChat.exe starts once
 # with no settings at all, and must write Sona's first settings to the
@@ -52,6 +54,10 @@ say hello from the window
 wait Bob: hello back 30
 wait Private message from Bob: a secret 30
 pm Bob got it
+check quality high
+wait Audio quality: High, 96 kilobits, stereo 10
+check quality mono
+wait Audio quality: High, 64 kilobits, mono 10
 check speech
 check status
 # Now the outside types real keys into the window.
@@ -144,6 +150,18 @@ xdotool key m            # M outside a text box: mute yourself
 sleep 1
 xdotool key ctrl+alt+t   # the talk key from any program (RegisterHotKey)
 sleep 1
+xdotool key alt+a        # the Audio menu,
+sleep 1
+xdotool key u            # Audio quality: the settings, on the quality
+sleep 2
+qdialog=""
+if xdotool search --onlyvisible --name '^Settings: audio quality$' > /dev/null 2>&1; then qdialog=yes; fi
+echo "After Audio, Audio quality the open window is: ${qdialog:+Settings: audio quality}"
+import -window root "$T/quality.png" 2>/dev/null || true
+xdotool key Down         # from High to Medium
+sleep 0.5
+xdotool key Return       # OK
+sleep 2
 xdotool key ctrl+4       # to the message box
 sleep 0.5
 xdotool type --delay 30 "my message, typed with real keys"
@@ -165,6 +183,15 @@ grep -q "You muted yourself" "$T/a/log.txt" && echo "M on the server list muted 
     || { echo "M on the server list did not mute"; status=1; }
 grep -q "You cannot talk while you are muted" "$T/a/log.txt" && echo "Ctrl+Alt+T, the talk key, reached Sona Chat" \
     || { echo "Ctrl+Alt+T, the talk key, did not reach Sona Chat"; status=1; }
+grep -q "Status: .*Audio quality: High, 64 kilobits, mono" "$T/a/log.txt" && echo "The status says the audio quality" \
+    || { echo "The status does not say the audio quality"; status=1; }
+[ -n "$qdialog" ] && echo "Audio, Audio quality opened the settings on the quality" \
+    || { echo "Audio, Audio quality did not open the settings"; status=1; }
+grep -q "Audio quality: Medium, 48 kilobits, mono, 10 millisecond packets. Used now" "$T/a/log.txt" \
+    && echo "Medium chosen in the dialog with real keys is used at once" \
+    || { echo "Medium chosen in the dialog was not used"; status=1; }
+grep -q "^AudioQuality = 'medium'" "$T/a/sona-chat.toml" && grep -q "^SendMono = true" "$T/a/sona-chat.toml" \
+    && echo "The quality is saved in sona-chat.toml" || { echo "The quality was not saved"; status=1; }
 echo "--- what SonaChat.exe recorded ---"
 python3 -I "$here/stereo_tool.py" measure "$(ls "$T/a/recordings"/*.wav | head -1)" || status=1
 echo "--- what SonaChat.exe's OpenAL played (wave backend) ---"

@@ -431,6 +431,28 @@ func (c *Client) SetStereoEncoder(encoder AudioEncoder) {
 	c.AudioEncoderStereo = encoder
 }
 
+// SetAudioFormat changes the packet length and the Opus bytes each packet
+// may carry (the bitrate), under the lock the encoder is used with, so the
+// next packet already uses the new bitrate. The packet length is read when
+// talking or a file starts: change it only while neither runs.
+func (c *Client) SetAudioFormat(interval time.Duration, dataBytes int) {
+	c.volatile.Lock()
+	defer c.volatile.Unlock()
+	if interval > 0 {
+		c.Config.AudioInterval = interval
+	}
+	if dataBytes > 0 {
+		c.Config.AudioDataBytes = dataBytes
+	}
+}
+
+// AudioDataBytes is the Opus bytes each packet may carry now.
+func (c *Client) AudioDataBytes() int {
+	c.volatile.RLock()
+	defer c.volatile.RUnlock()
+	return c.Config.AudioDataBytes
+}
+
 // EnableStereoEncoder switches to stereo encoding for file playback.
 func (c *Client) EnableStereoEncoder() {
 	c.volatile.Lock()

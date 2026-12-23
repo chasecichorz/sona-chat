@@ -114,6 +114,7 @@ func main() {
 	usernameSet := false
 	configSet := false
 	certificateSet := false
+	audioIntervalSet := false
 	buffers := flag.Int("buffers", 16, "number of audio buffers to use")
 	audioInterval := flag.Int("audio-interval", 10, "outgoing audio packet duration in ms (10, 20, 40, or 60)")
 	jitterBuffer := flag.Int("jitter-buffer", 40, "incoming per-user audio buffer in ms (0, 20, 40, or 60)")
@@ -183,6 +184,8 @@ func main() {
 			configSet = true
 		case "certificate":
 			certificateSet = true
+		case "audio-interval":
+			audioIntervalSet = true
 		}
 	})
 	if configSet {
@@ -233,6 +236,9 @@ func main() {
 	}
 	b.Config.Buffers = *buffers
 	b.Config.AudioInterval = selectedAudioInterval
+	if audioIntervalSet {
+		b.audioIntervalFlag = selectedAudioInterval
+	}
 	b.Config.IncomingAudioBuffer = selectedJitterBuffer
 	b.Config.DisableUDP = *tcpOnly
 
