@@ -112,9 +112,19 @@ type Data struct {
 	SoundVolume               float32
 	SpeakEvents               bool
 	Timestamps                bool
-	TalkKey                   TalkKey
-	Hotkeys                   Hotkeys
-	Servers                   []*serverAudio
+	// The quality of what you send (gumbleutil.Quality): AudioQuality is
+	// auto (or empty), highest, high, medium, low or custom; AudioBitrate
+	// is the custom number of kilobits; SendMono sends one channel even
+	// from a stereo microphone or file; AudioInterval is the packet length
+	// in milliseconds, 10, 20, 40 or 60, or 0 for automatic. The same keys
+	// as in Barnard's ~/.barnard.toml.
+	AudioQuality  string `toml:",omitempty"`
+	AudioBitrate  int    `toml:",omitempty"`
+	SendMono      bool   `toml:",omitempty"`
+	AudioInterval int    `toml:",omitempty"`
+	TalkKey       TalkKey
+	Hotkeys       Hotkeys
+	Servers       []*serverAudio
 }
 
 // Settings is the settings file and its contents. Read fields directly only

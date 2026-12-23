@@ -24,7 +24,6 @@ import (
 	"git.stormux.org/storm/barnard/fileplayback"
 	"git.stormux.org/storm/barnard/gumble/gumble"
 	"git.stormux.org/storm/barnard/gumble/gumbleopenal"
-	"git.stormux.org/storm/barnard/gumble/gumbleutil"
 	"git.stormux.org/storm/barnard/gumble/opus"
 	"git.stormux.org/storm/barnard/noise"
 	"git.stormux.org/storm/barnard/recording"
@@ -110,6 +109,9 @@ type Core struct {
 	banList  gumble.BanList
 	userList gumble.RegisteredUsers
 	lastACL  *gumble.ACL
+
+	// The audio quality (quality.go).
+	q qualityState
 
 	recMu             sync.Mutex
 	recorder          *recording.Recorder
@@ -292,6 +294,10 @@ func (c *Core) tlsConfig(server settings.SavedServer, cert *tls.Certificate) (*t
 // does, until Disconnect.
 func (c *Core) Connect(server settings.SavedServer, done func(error)) {
 	c.Disconnect()
+	// A new server: its limit is not known until it says it.
+	c.q.mu.Lock()
+	c.q.serverMax = 0
+	c.q.mu.Unlock()
 	c.connMu.Lock()
 	c.server = server
 	c.wantConnected = true
@@ -330,11 +336,12 @@ func (c *Core) dial(server settings.SavedServer, gen int) error {
 	config.Username = username
 	config.Password = server.Password
 	config.Address = server.Address()
-	config.AudioInterval = c.opts.AudioInterval
+	config.AudioInterval = c.resolve(c.quality()).Interval
 	config.IncomingAudioBuffer = c.opts.JitterBuffer
 	config.Buffers = c.opts.Buffers
 	config.DisableUDP = c.opts.DisableUDP
-	config.Attach(gumbleutil.AutoBitrate)
+	// The bitrate follows the person's audio quality and the server's
+	// limit (quality.go), from OnConnect on.
 	config.Attach(&listener{c: c, gen: gen})
 	// Channel passwords that worked before on this server (admin.go).
 	config.Tokens = gumble.AccessTokens(c.S.GetTokens(server.Address()))
@@ -395,6 +402,7 @@ func (c *Core) afterDial(client *gumble.Client, gen int) error {
 		return fmt.Errorf("sound device: %w", err)
 	}
 	stream.SetMicVolume(snap.MicVolume, false)
+	stream.SetSendMono(snap.SendMono)
 	stream.AttachStream(client)
 	stream.SetNoiseProcessor(c.noise)
 	stream.SetAGCEnabled(snap.AGCEnabled)
@@ -601,6 +609,7 @@ func (l *listener) OnConnect(e *gumble.ConnectEvent) {
 		c.applyRememberedAudio(u)
 		c.rememberUserChannel(u)
 	}
+	c.serverLimit(e.Client, e.MaximumBitrate)
 	name := c.Server().Name
 	if name == "" {
 		name = e.Client.Conn.RemoteAddr().String()
@@ -851,4 +860,7 @@ func (l *listener) OnContextActionChange(e *gumble.ContextActionChangeEvent) {}
 
 func (l *listener) OnServerConfig(e *gumble.ServerConfigEvent) {
 	l.c.handleRecordingAllowed(e.RecordingAllowed)
+	if e.MaximumBitrate != nil && l.current() {
+		l.c.serverLimit(e.Client, e.MaximumBitrate)
+	}
 }

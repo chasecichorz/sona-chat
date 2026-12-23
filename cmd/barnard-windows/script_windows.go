@@ -149,7 +149,7 @@ func (t *guiTarget) Check(name string) error {
 		t.log.Add("line", "Settings file: "+t.a.s.Path())
 		return nil
 	case "status":
-		t.log.Add("line", "Status: "+t.a.c.Status())
+		t.log.Add("line", "Status: "+t.a.c.FullStatus())
 		return nil
 	case "speech":
 		var method string
@@ -159,12 +159,22 @@ func (t *guiTarget) Check(name string) error {
 		})
 		t.log.Add("line", "Speech went by: "+method)
 		return nil
+	case "quality":
+		t.log.Add("line", "Quality: "+t.a.c.Quality().Text())
+		return nil
 	case "tree":
 		t.onUI(func() {
 			for _, n := range t.a.tree.nodes {
 				t.log.Add("line", "Tree item: "+n.Text)
 			}
 		})
+		return nil
+	}
+	if rest, ok := strings.CutPrefix(name, "quality "); ok {
+		// "check quality high": what the quality command does, as the
+		// settings dialog would.
+		t.a.c.QualityCommand(rest)
+		t.log.Add("line", "Quality: "+t.a.c.Quality().Text())
 		return nil
 	}
 	return fmt.Errorf("unknown check %q", name)

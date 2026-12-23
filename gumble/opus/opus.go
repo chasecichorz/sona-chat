@@ -1,6 +1,9 @@
 package opus
 
 import (
+	"sync/atomic"
+	"time"
+
 	"github.com/hraban/opus"
 
 	"git.stormux.org/storm/barnard/gumble/gumble"
@@ -58,7 +61,20 @@ func (*generator) NewDecoder() gumble.AudioDecoder {
 type Encoder struct {
 	*opus.Encoder
 	channels int
+	// bitrate is the bitrate the last packet was encoded with, and when.
+	bitrate atomic.Int64
+	used    atomic.Int64
 }
+
+// LastUsed is when the encoder last encoded a packet (Unix nanoseconds).
+func (e *Encoder) LastUsed() int64 { return e.used.Load() }
+
+// LastBitrate is the bitrate (bits per second) the encoder was given for
+// the last packet it encoded, 0 before the first.
+func (e *Encoder) LastBitrate() int { return int(e.bitrate.Load()) }
+
+// Channels is 1 for the mono encoder, 2 for the stereo one.
+func (e *Encoder) Channels() int { return e.channels }
 
 func (*Encoder) ID() int {
 	return ID
@@ -70,6 +86,8 @@ func (e *Encoder) Encode(pcm []int16, frameSamples, maxDataBytes int) ([]byte, e
 		bitrate = 8000 // Opus minimum viable bitrate for voice
 	}
 	_ = e.Encoder.SetBitrate(bitrate)
+	e.bitrate.Store(int64(bitrate))
+	e.used.Store(time.Now().UnixNano())
 
 	buf := make([]byte, maxDataBytes)
 	n, err := e.Encoder.Encode(pcm, buf)

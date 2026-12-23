@@ -14,8 +14,8 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "barnard.manifest"
 1 ICON "barnard.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,2,0,0
-PRODUCTVERSION 0,2,0,0
+FILEVERSION 0,3,0,0
+PRODUCTVERSION 0,3,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -25,12 +25,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Sona Chat"
       VALUE "FileDescription", "Sona Chat, the talking Mumble client"
-      VALUE "FileVersion", "0.2.0"
+      VALUE "FileVersion", "0.3.0"
       VALUE "InternalName", "SonaChat"
       VALUE "LegalCopyright", "GPL-2.0-only. Based on Barnard by Storm Dragon, which continued bmmcginty's original Barnard."
       VALUE "OriginalFilename", "SonaChat.exe"
       VALUE "ProductName", "Sona Chat"
-      VALUE "ProductVersion", "0.2.0"
+      VALUE "ProductVersion", "0.3.0"
     END
   END
   BLOCK "VarFileInfo"
@@ -57,6 +57,7 @@ BEGIN
   POPUP "&Audio"
   BEGIN
     MENUITEM "Sound de&vices...", CMD_DEVICES
+    MENUITEM "A&udio quality...", CMD_QUALITY
     MENUITEM SEPARATOR
     MENUITEM "&Talk on or off", CMD_TALK
     MENUITEM "&Mute myself", CMD_SELF_MUTE
@@ -139,7 +140,7 @@ BEGIN
   PUSHBUTTON "Cancel", IDCANCEL, 173, 150, 50, 14
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 280, 345
+IDD_SETTINGS DIALOGEX 0, 0, 560, 355
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Settings"
 FONT 9, "Segoe UI"
@@ -159,17 +160,25 @@ BEGIN
   AUTOCHECKBOX "Noise suppression for the m&icrophone", IDC_SET_NOISE, 7, 179, 266, 10
   AUTOCHECKBOX "&Automatic microphone level", IDC_SET_AGC, 7, 192, 266, 10
   AUTOCHECKBOX "Remember whether I was &talking", IDC_SET_REMEMBER, 7, 205, 266, 10
-  LTEXT "Folder for &recordings", -1, 7, 219, 266, 9
-  EDITTEXT IDC_SET_RECDIR, 7, 230, 266, 14, ES_AUTOHSCROLL
-  LTEXT "Recording &format", -1, 7, 248, 266, 9
-  COMBOBOX IDC_SET_RECFMT, 7, 259, 120, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-  AUTOCHECKBOX "&Use a talk key that works in every program", IDC_SET_TALKON, 7, 277, 266, 10
-  LTEXT "Talk &key. Press the key you want here", -1, 7, 291, 140, 9
-  CONTROL "", IDC_SET_TALKKEY, "msctls_hotkey32", WS_BORDER | WS_TABSTOP, 150, 289, 123, 14
-  AUTORADIOBUTTON "&Press once to talk, again to stop", IDC_SET_TOGGLE, 7, 307, 140, 10, WS_GROUP | WS_TABSTOP
-  AUTORADIOBUTTON "Talk only while I &hold the key", IDC_SET_HOLD, 150, 307, 123, 10
-  DEFPUSHBUTTON "OK", IDOK, 169, 324, 50, 14, WS_GROUP
-  PUSHBUTTON "Cancel", IDCANCEL, 223, 324, 50, 14
+  LTEXT "Audio &quality of what you send", -1, 7, 219, 266, 9
+  COMBOBOX IDC_SET_QUALITY, 7, 230, 266, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "Custom &bitrate in kilobits, 8 to 510, for Custom", -1, 7, 248, 266, 9
+  EDITTEXT IDC_SET_KBPS, 7, 259, 50, 14, ES_NUMBER
+  LTEXT "Stereo or mono &when sending", -1, 7, 277, 266, 9
+  COMBOBOX IDC_SET_CHANNELS, 7, 288, 266, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "Audio packet &length", -1, 7, 306, 266, 9
+  COMBOBOX IDC_SET_PACKET, 7, 317, 266, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "Folder for &recordings", -1, 287, 7, 266, 9
+  EDITTEXT IDC_SET_RECDIR, 287, 18, 266, 14, ES_AUTOHSCROLL
+  LTEXT "Recording &format", -1, 287, 36, 266, 9
+  COMBOBOX IDC_SET_RECFMT, 287, 47, 120, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  AUTOCHECKBOX "&Use a talk key that works in every program", IDC_SET_TALKON, 287, 65, 266, 10
+  LTEXT "Talk &key. Press the key you want here", -1, 287, 79, 140, 9
+  CONTROL "", IDC_SET_TALKKEY, "msctls_hotkey32", WS_BORDER | WS_TABSTOP, 430, 77, 123, 14
+  AUTORADIOBUTTON "&Press once to talk, again to stop", IDC_SET_TOGGLE, 287, 95, 140, 10, WS_GROUP | WS_TABSTOP
+  AUTORADIOBUTTON "Talk only while I &hold the key", IDC_SET_HOLD, 430, 95, 123, 10
+  DEFPUSHBUTTON "OK", IDOK, 449, 334, 50, 14, WS_GROUP
+  PUSHBUTTON "Cancel", IDCANCEL, 503, 334, 50, 14
 END
 
 IDD_MESSAGE DIALOGEX 0, 0, 260, 66

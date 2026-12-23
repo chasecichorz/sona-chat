@@ -43,6 +43,10 @@
 #define IDC_SET_TALKKEY   1213
 #define IDC_SET_TOGGLE    1214
 #define IDC_SET_HOLD      1215
+#define IDC_SET_QUALITY   1216
+#define IDC_SET_KBPS      1217
+#define IDC_SET_CHANNELS  1218
+#define IDC_SET_PACKET    1219
 
 #define IDC_MSG_LABEL     1300
 #define IDC_MSG_TEXT      1301
@@ -58,6 +62,7 @@
 #define CMD_SETTINGS      2006
 #define CMD_EXIT          2007
 #define CMD_DEVICES       2008
+#define CMD_QUALITY       2009
 #define CMD_TALK          2010
 #define CMD_SELF_MUTE     2011
 #define CMD_SELF_DEAFEN   2012

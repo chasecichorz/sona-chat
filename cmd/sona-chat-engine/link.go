@@ -25,12 +25,17 @@ package main
 //	file PATH, stop, status, admin TEXT, exit   as in Barnard
 //	pm-name NAME TEXT        (new) write privately to a person by name
 //	soundvolume PERCENT      (new) the event sounds' volume, 0 for none
+//	quality [CHOICE]         (new) the audio quality of what you send: auto,
+//	                         highest, high, medium, low, custom KBPS (or just
+//	                         KBPS), stereo, mono, packet 10|20|40|60|auto;
+//	                         with nothing, says the quality
 //
 // What the engine writes ("t" is the kind), one JSON object per line:
 //
 //	{"t":"hello","version":2,"engine":...}
 //	{"t":"line","text":...,"time":"HH:MM:SS","speak":true}
-//	{"t":"state",...}    connected, transmitting, self-mute and the rest
+//	{"t":"state",...}    connected, transmitting, self-mute and the rest;
+//	                     "quality" is the audio quality (see qualityState)
 //	{"t":"tree","items":[...]}   channels and people, in Barnard's order
 //	{"t":"menu","open":true,"target":...,"items":[...]}   the actions menu
 //	{"t":"prompt","label":...,"secret":false}   an action asks for text
@@ -277,6 +282,7 @@ func (e *engine) state() map[string]any {
 		"sound_volume": int(math.Round(float64(snap.SoundVolume) * 100)),
 		"event_sounds": snap.EventSounds,
 	}
+	st["quality"] = qualityState(c.Quality())
 	client := c.Client()
 	if client != nil && c.Connected() {
 		client.Do(func() {
@@ -308,6 +314,29 @@ func (e *engine) state() map[string]any {
 	}
 	e.mu.Unlock()
 	return st
+}
+
+// qualityState is the audio quality for the window: the choice and its
+// words, what the encoder is given (kbps, the packet length), the server's
+// limit, and the encoder's own last bitrate (0 before anything was sent).
+func qualityState(i core.QualityInfo) map[string]any {
+	q := map[string]any{
+		"choice":           i.Quality.Choice,
+		"custom_kbps":      i.Quality.CustomKbps,
+		"mono":             i.Quality.Mono,
+		"packet_ms_set":    i.Quality.IntervalMs,
+		"packet_ms":        int(i.Interval / time.Millisecond),
+		"bitrate":          i.Bitrate,
+		"data_bytes":       i.DataBytes,
+		"server_bitrate":   i.ServerBitrate,
+		"server_max":       i.ServerMax,
+		"limited":          i.Limited,
+		"packet_later":     i.IntervalLater,
+		"encoder_bitrate":  i.EncoderBitrate,
+		"encoder_channels": i.EncoderChannels,
+		"text":             i.Text(),
+	}
+	return q
 }
 
 // tree lists the channels and the people in them in Barnard's order: in
@@ -543,6 +572,8 @@ func (e *engine) handle(line string) bool {
 			s.EventSounds = n > 0
 		})
 		c.ApplySettings()
+	case "quality":
+		c.QualityCommand(args)
 	case "menu":
 		e.openMenu(args)
 	case "menuact":
@@ -625,7 +656,7 @@ func (e *engine) handle(line string) bool {
 var slashCommands = map[string]bool{
 	"micup": true, "micdown": true, "toggle": true, "talk": true, "mute": true, "deafen": true,
 	"exit": true, "status": true, "noise": true, "agc": true, "file": true, "stop": true,
-	"record": true, "admin": true, "join": true,
+	"record": true, "admin": true, "join": true, "quality": true,
 }
 
 func (e *engine) listKey(sessions []uint32, key string, mute func()) {

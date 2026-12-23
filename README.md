@@ -248,6 +248,30 @@ barnard --audio-interval 20
 Supported values are `10`, `20`, `40`, and `60` milliseconds. Try `20` ms
 first; use `40` ms only if the connection remains unreliable.
 
+## Audio Quality
+
+Barnard sends at the best bitrate the server allows. Sona Chat's windows can
+choose another, and keep it in `~/.barnard.toml`, which terminal Barnard reads
+too:
+
+```toml
+AudioQuality = 'high'   # auto (the default), highest, high, medium, low, custom
+AudioBitrate = 64       # kilobits, for custom (8 to 510)
+SendMono = true         # send one channel even from a stereo microphone or file
+AudioInterval = 20      # packet length in ms, 10, 20, 40 or 60 (0: automatic)
+```
+
+High is about 96 kbps in stereo (64 in mono), Medium 48, Low 24. Highest is
+the server's limit, with longer packets when they leave more room for the
+sound. The bitrate never goes above what the server allows; when the server
+changes its limit, the bitrate follows. `--audio-interval`, when given, wins
+over `AudioInterval`. The rules are in `gumble/gumbleutil/quality.go`.
+
+Sona Chat's engine and window take `quality CHOICE` as a command (control link
+and command pipe): `quality high`, `quality custom 64` (or `quality 64`),
+`quality mono`, `quality stereo`, `quality packet 20`, `quality packet auto`;
+`quality` alone says the quality.
+
 ## Incoming Audio Jitter Buffer
 
 Barnard holds 40 ms of audio separately for each speaker before starting

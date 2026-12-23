@@ -122,9 +122,12 @@ type Stream struct {
 	sourceChannels   int
 	sourceFrameSize  int
 	micVolume        atomic.Uint32 // float32 stored as bits
-	sourceMu         sync.Mutex
-	sourceStop       chan bool
-	sourceDone       chan struct{}
+	// sendMono mixes a stereo microphone or file down to one channel
+	// before it is sent (Sona Chat's "Mono when sending").
+	sendMono   atomic.Bool
+	sourceMu   sync.Mutex
+	sourceStop chan bool
+	sourceDone chan struct{}
 
 	deviceSink   *openal.Device
 	contextSink  *openal.Context
@@ -274,6 +277,22 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 // when AllowMissingMicrophone let the stream start without one.
 func (s *Stream) HasMicrophone() bool {
 	return s.deviceSource != nil
+}
+
+// SetSendMono chooses whether stereo sound (a stereo microphone, a file) is
+// mixed down to mono before it is sent. It applies from the next packet.
+func (s *Stream) SetSendMono(mono bool) { s.sendMono.Store(mono) }
+
+// SendMono reports what SetSendMono chose.
+func (s *Stream) SendMono() bool { return s.sendMono.Load() }
+
+// downmix is a stereo frame mixed to one channel.
+func downmix(stereo []int16) []int16 {
+	mono := make([]int16, len(stereo)/2)
+	for i := range mono {
+		mono[i] = int16((int32(stereo[2*i]) + int32(stereo[2*i+1])) / 2)
+	}
+	return mono
 }
 
 // SourceChannels is 2 when the microphone is captured in stereo, 1 for mono.
@@ -1104,13 +1123,22 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 			// Determine what to send
 			if hasFileAudio {
 				// Send stereo buffer when file is playing
-				outgoing.Send(gumble.AudioBuffer(outputBuffer))
+				if s.sendMono.Load() {
+					outgoing.Send(gumble.AudioBuffer(downmix(outputBuffer)))
+				} else {
+					outgoing.Send(gumble.AudioBuffer(outputBuffer))
+				}
 				if recorder := s.getRecorder(); recorder != nil {
 					recorder.RecordAudioFrame(recorderOutgoingSource, outputBuffer, true)
 				}
 			} else if hasMicInput {
-				// Preserve the capture device's channel layout for encoding.
-				outgoing.Send(gumble.AudioBuffer(int16Buffer))
+				// Preserve the capture device's channel layout for encoding,
+				// unless the person chose to send in mono.
+				if s.sourceChannels == 2 && s.sendMono.Load() {
+					outgoing.Send(gumble.AudioBuffer(downmix(int16Buffer)))
+				} else {
+					outgoing.Send(gumble.AudioBuffer(int16Buffer))
+				}
 				if recorder := s.getRecorder(); recorder != nil {
 					recorder.RecordAudioFrame(recorderOutgoingSource, int16Buffer, s.sourceChannels == 2)
 				}

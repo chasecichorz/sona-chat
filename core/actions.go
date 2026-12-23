@@ -43,6 +43,7 @@ func (c *Core) SetTalking(on bool) {
 		c.line("You cannot talk while you are muted", true)
 		return
 	}
+	c.applyQualityBeforeSending()
 	input := c.S.Snapshot().InputDevice
 	var startErr error
 	started := c.withStream(func(stream *gumbleopenal.Stream) {
@@ -496,6 +497,9 @@ func (c *Core) PlayFile(name string) {
 		c.line("A file is already playing. Stop it first", true)
 		return
 	}
+	// The file is read in packets of the length in use: a packet length
+	// that waited is taken now, while nothing is sent.
+	c.applyQualityBeforeSending()
 	if err := c.file.PlayFile(name); err != nil {
 		c.line("Could not play the file: "+err.Error(), true)
 		return
@@ -517,7 +521,11 @@ func (c *Core) PlayFile(name string) {
 		// Sending a file is not the talk switch: it is not remembered.
 		c.setTransmitting(true, false)
 	}
-	c.line("Playing "+filepath.Base(name)+" in stereo", true)
+	how := "in stereo"
+	if c.S.Snapshot().SendMono {
+		how = "in mono, as Stereo or mono when sending says"
+	}
+	c.line("Playing "+filepath.Base(name)+" "+how, true)
 	c.changed()
 }
 
@@ -628,6 +636,11 @@ func (c *Core) Status() string {
 	return strings.Join(parts, ", ")
 }
 
+// FullStatus is Status with the audio quality, as the status key says it.
+func (c *Core) FullStatus() string {
+	return c.Status() + ". " + c.Quality().Text()
+}
+
 // SayStatus plays Barnard's status tones and says the status.
 func (c *Core) SayStatus() {
 	what := "not transmitting"
@@ -635,7 +648,7 @@ func (c *Core) SayStatus() {
 		what = "transmitting"
 	}
 	c.event("status", "me", what)
-	c.line(c.Status(), true)
+	c.line(c.FullStatus(), true)
 }
 
 // ---- recording (Barnard's recording_control.go) ----

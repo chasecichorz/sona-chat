@@ -128,8 +128,33 @@ On a person, Roles and permissions (on a server or channel you run):
 If the server doesn't answer, Sona Chat says so: wait a moment and try
 again. Mumble servers drop messages that come too fast.
 
-Sound quality: Sona Chat sends at the best quality the server allows,
-by itself. Sona's server allows Mumble's best.
+Sound quality: by itself, Sona Chat sends at the best quality the
+server allows. Sona's server allows Mumble's best. To choose another,
+use the Audio menu, Audio quality (it opens Settings there):
+
+- Automatic, the best the server allows. This is the usual choice.
+- Highest: the most the server allows. On a server with a tight limit
+  it takes longer packets, if they leave more room for the sound.
+- High: about 96 kilobits a second in stereo, 64 in mono.
+- Medium: about 48 kilobits.
+- Low: about 24 kilobits, to save data on a weak connection.
+- Custom: the number of kilobits you type, 8 to 510.
+
+Sona Chat never sends more than the server allows. If the server lowers
+its limit, Sona Chat follows, and says so in the chat history.
+
+Stereo or mono when sending: stereo sends a stereo microphone or file in
+stereo; mono always sends one channel.
+
+Audio packet length: Automatic (10 milliseconds, or what Highest picks),
+10, 20, 40 or 60 milliseconds. Longer packets save data; shorter ones
+have less delay.
+
+A new quality is used at once while you are connected. A new packet
+length is used at once too, or, while you talk or a file plays, the next
+time you start talking. Say the status (View menu, or Ctrl+I) to hear
+the quality, for example "Audio quality: High, 96 kilobits, stereo,
+10 millisecond packets".
 
 
 Stereo
@@ -159,7 +184,7 @@ headphones. Choose a stereo microphone or line input here for stereo.
 
 Server menu, Settings: your name, microphone, speakers or headphones,
 volumes, event sounds, reading by the screen reader, noise suppression,
-recording folder and format, and the talk key.
+audio quality, recording folder and format, and the talk key.
 
 Your name starts as your Windows account name. Your identity on Mumble
 servers is a certificate Sona Chat makes the first time, in

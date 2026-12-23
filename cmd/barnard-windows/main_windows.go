@@ -668,6 +668,8 @@ func (a *app) command(id, code int, lparam uintptr) {
 		a.settingsDialog()
 	case CMD_DEVICES:
 		a.devicesDialog()
+	case CMD_QUALITY:
+		a.qualityDialog()
 	case CMD_EXIT:
 		a.quit()
 	case CMD_TALK:
