@@ -61,6 +61,13 @@ type Options struct {
 	JitterBuffer  time.Duration // 40 ms, as Barnard
 	Buffers       int           // 16, as Barnard
 	DisableUDP    bool
+	// Certificate is the person's own certificate (a PEM file with its
+	// key), as Barnard's -certificate. nil makes one and keeps it next to
+	// the settings, as the Windows window does; "" connects without one.
+	Certificate *string
+	// Insecure skips the check of the server's certificate (Barnard's
+	// -insecure, a server the person chose to trust in the Linux window).
+	Insecure bool
 }
 
 type Core struct {
@@ -97,6 +104,12 @@ type Core struct {
 	adminMu      sync.Mutex
 	pendingACL   *pendingACL
 	pendingToken *pendingToken
+
+	// What the actions menu shows from the server's answers (menu.go).
+	menuMu   sync.Mutex
+	banList  gumble.BanList
+	userList gumble.RegisteredUsers
+	lastACL  *gumble.ACL
 
 	recMu             sync.Mutex
 	recorder          *recording.Recorder
@@ -327,12 +340,24 @@ func (c *Core) dial(server settings.SavedServer, gen int) error {
 	config.Tokens = gumble.AccessTokens(c.S.GetTokens(server.Address()))
 
 	var certPtr *tls.Certificate
-	if cert, err := c.S.EnsureCertificate(); err == nil {
+	switch {
+	case c.opts.Certificate == nil:
+		if cert, err := c.S.EnsureCertificate(); err == nil {
+			certPtr = &cert
+		} else {
+			c.line("Could not make or read your certificate: "+err.Error(), false)
+		}
+	case *c.opts.Certificate != "":
+		cert, err := tls.LoadX509KeyPair(*c.opts.Certificate, *c.opts.Certificate)
+		if err != nil {
+			return fmt.Errorf("your certificate %s could not be read: %w", *c.opts.Certificate, err)
+		}
 		certPtr = &cert
-	} else {
-		c.line("Could not make or read your certificate: "+err.Error(), false)
 	}
 	tlsCfg, seen := c.tlsConfig(server, certPtr)
+	if c.opts.Insecure {
+		tlsCfg.VerifyPeerCertificate = nil
+	}
 
 	client, err := gumble.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, config, tlsCfg)
 	if err != nil {
@@ -764,6 +789,9 @@ func (l *listener) OnUserChange(e *gumble.UserChangeEvent) {
 	if e.Type.Has(gumble.UserChangeRecording) {
 		c.handleRecordingChange(e)
 	}
+	if e.Type.Has(gumble.UserChangeStats) && u.Stats != nil {
+		c.line(FormatUserStats(u), true)
+	}
 	if e.Type.Has(gumble.UserChangeComment) && u != self {
 		if comment := Esc(u.Comment); comment != "" {
 			c.line(fmt.Sprintf("Comment of %s: %s", u.Name, comment), false)
@@ -816,9 +844,9 @@ func (l *listener) OnPermissionDenied(e *gumble.PermissionDeniedEvent) {
 	l.c.offerChannelPassword(e)
 }
 
-func (l *listener) OnUserList(e *gumble.UserListEvent)                       {}
+func (l *listener) OnUserList(e *gumble.UserListEvent)                       { l.c.gotUserList(e.UserList) }
 func (l *listener) OnACL(e *gumble.ACLEvent)                                 { l.c.runPendingACL(e.ACL) }
-func (l *listener) OnBanList(e *gumble.BanListEvent)                         {}
+func (l *listener) OnBanList(e *gumble.BanListEvent)                         { l.c.gotBanList(e.BanList) }
 func (l *listener) OnContextActionChange(e *gumble.ContextActionChangeEvent) {}
 
 func (l *listener) OnServerConfig(e *gumble.ServerConfigEvent) {

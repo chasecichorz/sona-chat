@@ -376,8 +376,28 @@ func (c *Core) JoinByName(name string) bool {
 	var found uint32
 	ok := false
 	client.Do(func() {
+		// A path from the top first, such as "Games/Poker" (Barnard's
+		// join.go), then a name anywhere on the server.
+		parts := []string{}
+		for _, p := range strings.Split(name, "/") {
+			if p = strings.TrimSpace(p); p != "" {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) == 0 {
+			return
+		}
+		if root := client.Channels[0]; root != nil {
+			if ch := root.Find(parts...); ch != nil {
+				found, ok = ch.ID, true
+				return
+			}
+		}
+		if len(parts) > 1 {
+			return
+		}
 		for id, ch := range client.Channels {
-			if strings.EqualFold(ch.Name, name) {
+			if strings.EqualFold(ch.Name, parts[0]) {
 				found, ok = id, true
 				return
 			}
@@ -388,6 +408,9 @@ func (c *Core) JoinByName(name string) bool {
 	}
 	return ok
 }
+
+// ChannelMutedForMe reports whether you muted a whole channel for yourself.
+func (c *Core) ChannelMutedForMe(id uint32) bool { return c.isChannelMuted(id) }
 
 // SendChat sends a message to your channel.
 func (c *Core) SendChat(text string) bool {

@@ -1,9 +1,22 @@
 # Sona Chat
 
-Sona Chat is a talking Mumble voice chat program for Windows, for people
-who use NVDA, JAWS or Narrator, in a plain Windows window. On Linux, Sona
-builds Barnard for the terminal from this code too, with the control link
-(`gui.go`, `--gui-fd`) that Sona's Sona Chat window drives.
+Sona Chat is a talking Mumble voice chat program for Windows and Linux,
+made for screen reader users. On Windows it is a plain Windows window for
+NVDA, JAWS or Narrator (`cmd/barnard-windows`). On Linux, Sona's Sona Chat
+window (github.com/chasecichorz/barnard-window) drives the same core
+through `sona-chat-engine` (`cmd/sona-chat-engine`): one engine, package
+`core`, for both. The engine talks to its window over a control link
+(`-gui-fd`, the protocol is at the top of `cmd/sona-chat-engine/link.go`)
+and takes the same commands from a command pipe (`-fifo PATH`), so scripts
+and bots can drive it:
+
+    sona-chat-engine -server example.org -username Bot -fifo /tmp/bot/commands &
+    echo "say Hello from a script" > /tmp/bot/commands
+
+It keeps Barnard's own settings file (`~/.barnard.toml`), so Barnard for the
+terminal, built from this code too, shares the servers' volumes, channel
+passwords and the rest. Barnard for the terminal keeps its own control
+link (`gui.go`, `--gui-fd`) for older windows.
 
 Channels (`channels.go`, in Barnard's actions menu): set or remove a
 channel password, channel information, a channel's position, and linking
@@ -27,6 +40,7 @@ own code (the `core` package uses it); the window is in `cmd/barnard-windows`.
 - To build: `nix build` makes the zip file with SonaChat.exe;
   `nix build .#barnard-linux` builds the shared code and Barnard for Linux.
 - Tests: the `tests` folder, each script says at the top how to run it.
+  `tests/engine-test.sh` tests the Linux engine as the window drives it.
 
 License: GPL-2.0-only, as Barnard (LICENSE).
 

@@ -46,7 +46,7 @@
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.openal pkgs.libopus pkgs.rnnoise ];
         tags = [ "nolibopusfile" ];
-        subPackages = [ "." "cmd/barnard-headless" ];
+        subPackages = [ "." "cmd/barnard-headless" "cmd/sona-chat-engine" ];
         doCheck = false;
         meta.mainProgram = "barnard-headless";
       };

@@ -82,6 +82,7 @@ func (c *Core) runPendingACL(acl *gumble.ACL) {
 	pending := c.pendingACL
 	if pending == nil || pending.channelID != acl.Channel.ID {
 		c.adminMu.Unlock()
+		c.gotACL(acl)
 		return
 	}
 	c.pendingACL = nil
