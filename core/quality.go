@@ -91,6 +91,7 @@ func (c *Core) applyQuality(client *gumble.Client) bool {
 		client.SetAudioFormat(r.Interval, r.DataBytes)
 	}
 	c.withStream(func(s *gumbleopenal.Stream) { s.SetSendMono(q.Mono) })
+	c.withMicTest(func(s *gumbleopenal.Stream) { s.SetSendMono(q.Mono) })
 	c.q.mu.Lock()
 	c.q.now = r
 	c.q.intervalLater = later
@@ -196,6 +197,7 @@ func (c *Core) SetQuality(q gumbleutil.Quality) (QualityInfo, error) {
 		text += ". Used now"
 	}
 	c.line(text, true)
+	c.refreshMicTest()
 	c.changed()
 	return info, err
 }

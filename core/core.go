@@ -113,6 +113,9 @@ type Core struct {
 	// The audio quality (quality.go).
 	q qualityState
 
+	// Test my microphone (monitor.go).
+	test micTestState
+
 	recMu             sync.Mutex
 	recorder          *recording.Recorder
 	recordingStarting bool
@@ -153,6 +156,7 @@ func New(s *settings.Settings, ui UI, opts Options) *Core {
 
 // Close disconnects and releases the sound devices.
 func (c *Core) Close() {
+	c.stopMicTest()
 	c.Disconnect()
 	c.Sounds.Close()
 }
@@ -406,6 +410,7 @@ func (c *Core) afterDial(client *gumble.Client, gen int) error {
 	stream.AttachStream(client)
 	stream.SetNoiseProcessor(c.noise)
 	stream.SetAGCEnabled(snap.AGCEnabled)
+	c.applyMonitor(stream)
 	stream.SetErrorFunc(func(err error) {
 		if err != nil {
 			c.line("Microphone: "+err.Error(), true)
@@ -545,6 +550,7 @@ func (c *Core) startConfiguredTransmission() {
 		if !stream.HasMicrophone() {
 			return
 		}
+		c.endMicTestForTalking()
 		if err := stream.StartSource(&input); err != nil {
 			c.line("Could not start talking: "+err.Error(), true)
 			return

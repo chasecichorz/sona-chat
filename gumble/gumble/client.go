@@ -66,6 +66,10 @@ type Client struct {
 	AudioEncoderStereo AudioEncoder
 	audioCodec         AudioCodec
 	useStereoEncoder   bool
+	// sentAudio, when set, is given every audio packet as it is sent: the
+	// Opus data exactly as it goes to the server (Sona Chat's "Monitor my
+	// audio" plays it back). See SetSentAudioListener.
+	sentAudio atomic.Pointer[SentAudioListener]
 	// To whom transmitted audio will be sent. The VoiceTarget must have already
 	// been sent to the server for targeting to work correctly. Setting to nil
 	// will disable voice targeting (i.e. switch back to regular speaking).
@@ -429,6 +433,22 @@ func (c *Client) SetStereoEncoder(encoder AudioEncoder) {
 	c.volatile.Lock()
 	defer c.volatile.Unlock()
 	c.AudioEncoderStereo = encoder
+}
+
+// SentAudioListener is given each audio packet the client sends: its Opus
+// data, as encoded for the server, and whether it is the last of a talk
+// burst. It is called on the sending goroutine, so it must not block, and it
+// must not change data.
+type SentAudioListener func(data []byte, final bool)
+
+// SetSentAudioListener sets the listener for the audio packets sent (nil:
+// none). It may be called at any time.
+func (c *Client) SetSentAudioListener(f SentAudioListener) {
+	if f == nil {
+		c.sentAudio.Store(nil)
+		return
+	}
+	c.sentAudio.Store(&f)
 }
 
 // SetAudioFormat changes the packet length and the Opus bytes each packet

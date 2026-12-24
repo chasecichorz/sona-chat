@@ -14,6 +14,12 @@
 //	    [-certificate FILE] [-insecure] [-password-file FILE] [-auto-transmit]
 //	    [-gui-fd N] [-fifo PATH] [-sound-volume PERCENT] ...
 //	sona-chat-engine -list_devices
+//	sona-chat-engine -mic-test [-gui-fd N]
+//
+// -mic-test connects to no server: it runs Test my microphone (you hear
+// yourself as you would be sent; nothing is sent), for the window when it
+// is not connected. "mictest off" ends the test; the engine stays until the
+// window closes its link.
 //
 // The control link (-gui-fd) is the one Barnard has (gui.go), version 2:
 // see link.go. The command pipe (-fifo PATH) takes the same commands, one
@@ -142,6 +148,7 @@ func main() {
 	logFile := flag.String("logfile", "", "write logs to this file")
 	noSave := flag.Bool("no-save", false, "read the settings but never write them (a second window beside the usual one)")
 	showVersion := flag.Bool("version", false, "say the version and exit")
+	micTest := flag.Bool("mic-test", false, "connect to no server: test the microphone (you hear yourself; nothing is sent)")
 	flag.Parse()
 
 	if *showVersion {
@@ -211,7 +218,7 @@ func main() {
 			address = *d
 		}
 	}
-	if strings.TrimSpace(address) == "" {
+	if strings.TrimSpace(address) == "" && !*micTest {
 		fail("no server given (-server HOST[:PORT])")
 	}
 	server := serverOf(address)
@@ -267,7 +274,11 @@ func main() {
 		outDev = *d
 	}
 	quality, kbps, mono, intervalMs := cfg.GetAudioQuality()
+	monitorOn, monitorVolume, monitorTip := cfg.GetMonitor()
 	data := settings.Data{
+		MonitorAudio:              monitorOn,
+		MonitorVolume:             monitorVolume,
+		MonitorTipSaidFor:         monitorTip,
 		AudioQuality:              quality,
 		AudioBitrate:              kbps,
 		SendMono:                  mono,
@@ -304,6 +315,7 @@ func main() {
 		})
 		d.EachToken(func(addr, token string) { cfg.SetToken(addr, token) })
 		cfg.SetAudioQuality(d.AudioQuality, d.AudioBitrate, d.SendMono, d.AudioInterval)
+		cfg.SetMonitor(d.MonitorAudio, d.MonitorVolume, d.MonitorTipSaidFor)
 		return cfg.SaveConfig()
 	})
 	for _, a := range cfg.AllUserAudio() {
@@ -350,6 +362,18 @@ func main() {
 
 	e.send(map[string]any{"t": "hello", "version": protocolVersion, "engine": "sona-chat-engine " + version})
 	go e.publishLoop()
+
+	if *micTest {
+		// No server: only Test my microphone, until the window closes.
+		e.server = settings.SavedServer{}
+		e.c.SetMicTest(true)
+		for cmd := range commands {
+			if e.handle(cmd) {
+				break
+			}
+		}
+		e.quit(0, "")
+	}
 
 	connected := make(chan error, 1)
 	e.c.Connect(server, func(err error) { connected <- err })

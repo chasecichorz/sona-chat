@@ -146,6 +146,12 @@ type Stream struct {
 	recorderMu          sync.RWMutex
 	errorFunc           func(error) // called on capture errors
 	recorder            Recorder
+	// Monitor my audio and Test my microphone (monitor.go). A stream for
+	// Test my microphone has no client: localInterval is its packet length
+	// and localDataBytes its Opus bytes a packet.
+	mon            monitor
+	localInterval  time.Duration
+	localDataBytes func() int
 	// streamWG tracks the per-user goroutines started by OnAudioStream. They
 	// release their OpenAL source and buffers through the renderer, so Destroy
 	// must let them finish before it tears the renderer down.
@@ -157,7 +163,11 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 	if !test {
 		frmsz = client.Config.AudioFrameSize()
 	}
+	return newStream(client, frmsz, inputDevice, outputDevice, test)
+}
 
+// newStream opens the devices; client is nil for Test my microphone.
+func newStream(client *gumble.Client, frmsz int, inputDevice *string, outputDevice *string, test bool) (*Stream, error) {
 	devName := ""
 	if inputDevice != nil {
 		devName = *inputDevice
@@ -261,6 +271,7 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 	// dedicated render thread before any source or buffer is created.
 	openal.NullContext.Activate()
 	s.startRenderer()
+	s.startMonitor()
 
 	// Log OpenAL device info on the render thread
 	s.render(func() {
@@ -338,6 +349,8 @@ func (s *Stream) render(fn func()) bool {
 
 func (s *Stream) AttachStream(client *gumble.Client) {
 	s.link = client.Config.AttachAudio(s)
+	// Monitor my audio hears every packet sent (monitor.go).
+	client.SetSentAudioListener(s.MonitorPacket)
 }
 
 func (s *Stream) SetNoiseProcessor(np NoiseProcessor) {
@@ -370,6 +383,11 @@ func (s *Stream) SetFilePlayer(fp FilePlayer) {
 }
 
 func (s *Stream) playLocalAudio(data []byte) {
+	if data != nil && s.mon.on.Load() {
+		// Monitor my audio plays the file as it is sent, with your voice:
+		// played here as well, it would be heard twice.
+		return
+	}
 	s.render(func() {
 		if data == nil {
 			if s.localSource != nil {
@@ -456,6 +474,9 @@ func (s *Stream) getRecorder() Recorder {
 const destroyDrainTimeout = 2 * time.Second
 
 func (s *Stream) Destroy() {
+	if s.client != nil {
+		s.client.SetSentAudioListener(nil)
+	}
 	if s.link != nil {
 		// Detach closes every per-user stream channel, which ends the
 		// goroutines started by OnAudioStream.
@@ -484,6 +505,8 @@ func (s *Stream) Destroy() {
 		}
 		s.deviceSource = nil
 	}
+	// The monitor frees its source and buffers through the renderer.
+	s.stopMonitor()
 	if s.deviceSink != nil {
 		if s.contextSink != nil {
 			s.render(func() {
@@ -968,10 +991,9 @@ func (s *Stream) processAudioPacket(packet *gumble.AudioPacket, user *gumble.Use
 
 func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan struct{}) {
 	defer close(done)
-	log.Info("source routine started: interval=%v frameSize=%d channels=%d",
-		s.client.Config.AudioInterval, s.client.Config.AudioFrameSize(), s.sourceChannels)
-	interval := s.client.Config.AudioInterval
-	frameSize := s.client.Config.AudioFrameSize()
+	interval, frameSize := s.sendFormat()
+	log.Info("source routine started: interval=%v frameSize=%d channels=%d local=%v",
+		interval, frameSize, s.sourceChannels, s.client == nil)
 
 	devName := ""
 	if inputDevice != nil {
@@ -1002,7 +1024,7 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	outgoing := s.client.NewAudioSender()
+	outgoing := s.newSender(frameSize)
 	defer outgoing.Close()
 
 	var micFailed bool
@@ -1145,6 +1167,25 @@ func (s *Stream) sourceRoutine(inputDevice *string, stop chan bool, done chan st
 			}
 		}
 	}
+}
+
+// sendFormat is the packet length and its frames: the connection's, or
+// Test my microphone's.
+func (s *Stream) sendFormat() (time.Duration, int) {
+	if s.client != nil {
+		return s.client.Config.AudioInterval, s.client.Config.AudioFrameSize()
+	}
+	frames := int(int64(gumble.AudioSampleRate) * int64(s.localInterval) / int64(time.Second))
+	return s.localInterval, frames
+}
+
+// newSender is where the processed microphone goes: to the server, or, for
+// Test my microphone, to the monitor only.
+func (s *Stream) newSender(frameSize int) frameSender {
+	if s.client != nil {
+		return s.client.NewAudioSender()
+	}
+	return newLocalSender(s, frameSize)
 }
 
 func scaleForRecording(sample int16, volume float32) int16 {

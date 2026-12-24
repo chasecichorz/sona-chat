@@ -21,7 +21,7 @@ echo "Building (Linux shared code, SonaChat.exe, test tools)"
 env -u DISPLAY -u WAYLAND_DISPLAY nix build -o "$out/linux" .#barnard-linux || exit 1
 env -u DISPLAY -u WAYLAND_DISPLAY nix build -o "$out/win" .#sona-chat || exit 1
 # Result links keep the tools from being cleaned away while the tests run.
-tools=(murmur sqlite xdotool xprop pulseaudio imagemagick bubblewrap openssl wineWow64Packages.unstable)
+tools=(murmur sqlite xdotool xprop pulseaudio pipewire wireplumber dbus imagemagick bubblewrap openssl wineWow64Packages.unstable)
 path=""
 for t in "${tools[@]}"; do
     env -u DISPLAY -u WAYLAND_DISPLAY nix build --inputs-from . -o "$out/tool-$t" "nixpkgs#$t" || exit 1
@@ -30,7 +30,7 @@ for t in "${tools[@]}"; do
     done
 done
 export PATH="${path#:}:$PATH"
-for t in mumble-server sqlite3 xdotool xprop pulseaudio import bwrap wine wineserver; do
+for t in mumble-server sqlite3 xdotool xprop pulseaudio pipewire wireplumber pw-link pw-record dbus-run-session import bwrap wine wineserver; do
     command -v "$t" > /dev/null || { echo "missing tool: $t"; exit 1; }
 done
 
@@ -71,6 +71,7 @@ run sounds-wine       "$here/sounds-test.sh" wine "$winclient"
 run window-wine       "$here/window-test.sh" "$exe" "$linux"
 run engine-linux      "$here/engine-test.sh" "$engine"
 run quality-linux     "$here/quality-test.sh" "$engine"
+run monitor-linux     "$here/monitor-test.sh" "$engine"
 
 echo
 printf '%s\n' "${results[@]}"

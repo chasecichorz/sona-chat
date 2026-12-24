@@ -24,6 +24,19 @@ a channel with yours. Someone refused at a password channel is asked for
 the password; the right one is saved for that server (Mumble's access
 tokens), a wrong one is not.
 
+Monitor my audio (`core/monitor.go`, `gumble/gumbleopenal/monitor.go`):
+hear your own voice while Sona Chat sends it, exactly as the others hear
+it. The packets are taken as they go to the server (gumble's
+`SetSentAudioListener`), after the audio quality, decoded again and played
+on your output at the monitor volume. Off until turned on; F8 in both
+windows, Alt+Shift+Up and Down for its volume. Test my microphone
+(Shift+F8, or `sona-chat-engine -mic-test` with no server) does the same
+when you are not talking or not connected, and sends nothing. The delay
+from the microphone to the speakers, measured by `tests/monitor-test.sh`
+in a private PipeWire: about 70 ms with 10 ms packets (OpenAL's own
+choice, PipeWire), about 100 ms with 20 ms packets, and 160 to 200 ms
+through OpenAL's PulseAudio way out.
+
 People (`people.go`, Roles and permissions on a person): make someone a
 server administrator or an administrator of one channel, or take it away;
 allow, deny or leave to the channel each of: go in, speak, write messages,
@@ -271,6 +284,24 @@ Sona Chat's engine and window take `quality CHOICE` as a command (control link
 and command pipe): `quality high`, `quality custom 64` (or `quality 64`),
 `quality mono`, `quality stereo`, `quality packet 20`, `quality packet auto`;
 `quality` alone says the quality.
+
+## Monitor my audio
+
+Sona Chat's windows can play your own voice back to you while it is sent,
+after the audio quality, encoded and decoded again, and keep the choice in
+`~/.barnard.toml`:
+
+```toml
+MonitorAudio = true          # off unless set
+MonitorVolume = 0.8          # 0 to 1 (1 when not set)
+MonitorTipSaidFor = 'default'  # the output the "headphones are best" tip was said for
+```
+
+The engine's commands: `monitor` (on or off in turn), `monitor on`,
+`monitor off`, `monitorvolume up`, `monitorvolume down`, `monitorvolume 80`;
+`mictest`, `mictest on`, `mictest off` for Test my microphone (nothing is
+sent). `sona-chat-engine -mic-test` connects to no server and only tests the
+microphone, for a window that is not connected.
 
 ## Incoming Audio Jitter Buffer
 

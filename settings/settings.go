@@ -62,6 +62,12 @@ type Hotkeys struct {
 	StopFile               string
 	PrivateMessage         string
 	Status                 string
+	// Monitor my audio on or off, Test my microphone on or off, and the
+	// monitor's volume.
+	MonitorToggle     string
+	MicTestToggle     string
+	MonitorVolumeUp   string
+	MonitorVolumeDown string
 }
 
 // TalkKey is the key that starts and stops talking from any program.
@@ -122,9 +128,16 @@ type Data struct {
 	AudioBitrate  int    `toml:",omitempty"`
 	SendMono      bool   `toml:",omitempty"`
 	AudioInterval int    `toml:",omitempty"`
-	TalkKey       TalkKey
-	Hotkeys       Hotkeys
-	Servers       []*serverAudio
+	// Monitor my audio: hear yourself as you are sent (off unless set),
+	// at MonitorVolume (0 to 1). MonitorTipSaidFor is the output the
+	// "headphones are best" tip was last said for ("default" for the
+	// default one), so it is said once for each.
+	MonitorAudio      bool
+	MonitorVolume     float32
+	MonitorTipSaidFor string `toml:",omitempty"`
+	TalkKey           TalkKey
+	Hotkeys           Hotkeys
+	Servers           []*serverAudio
 }
 
 // Settings is the settings file and its contents. Read fields directly only
@@ -170,6 +183,10 @@ func DefaultHotkeys() Hotkeys {
 		StopFile:               "Ctrl+Shift+O",
 		PrivateMessage:         "Ctrl+P",
 		Status:                 "Ctrl+I",
+		MonitorToggle:          "F8",
+		MicTestToggle:          "Shift+F8",
+		MonitorVolumeUp:        "Alt+Shift+Up",
+		MonitorVolumeDown:      "Alt+Shift+Down",
 	}
 }
 
@@ -192,6 +209,7 @@ func Defaults() *Settings {
 		RecordingDirectory:        defaultRecordingDirectory(),
 		EventSounds:               true,
 		SoundVolume:               0.5,
+		MonitorVolume:             1.0,
 		SpeakEvents:               true,
 		Timestamps:                false,
 		TalkKey:                   TalkKey{Enabled: true, Key: "Ctrl+Alt+T", Hold: false},
@@ -301,6 +319,9 @@ func (s *Settings) fillMissing(data []byte) {
 	if !has("SoundVolume") {
 		s.SoundVolume = d.SoundVolume
 	}
+	if !has("MonitorVolume") {
+		s.MonitorVolume = d.MonitorVolume
+	}
 	if !has("SpeakEvents") {
 		s.SpeakEvents = d.SpeakEvents
 	}
@@ -336,6 +357,10 @@ func (s *Settings) fillMissing(data []byte) {
 	fill(&h.StopFile, dh.StopFile)
 	fill(&h.PrivateMessage, dh.PrivateMessage)
 	fill(&h.Status, dh.Status)
+	fill(&h.MonitorToggle, dh.MonitorToggle)
+	fill(&h.MicTestToggle, dh.MicTestToggle)
+	fill(&h.MonitorVolumeUp, dh.MonitorVolumeUp)
+	fill(&h.MonitorVolumeDown, dh.MonitorVolumeDown)
 }
 
 // Path is where the settings are kept.

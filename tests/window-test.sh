@@ -12,7 +12,11 @@
 # yourself, Ctrl+Alt+T (the talk key from any program), Ctrl+4 and typing
 # a message with an M in it, Enter to send; Audio, Audio quality, Down to
 # Medium and Enter. The quality is also set by the script (High, mono), and
-# the status must say it.
+# the status must say it. Monitor my audio: F8 turns it on (said, with the
+# headphones tip), Alt+Shift+Down makes it quieter, Shift+F8 tries Test my
+# microphone (there is no microphone here, which it says), Alt+O (the check
+# box under the message box) turns it off, Alt+U and Up move the monitor
+# volume slider; sona-chat.toml keeps it.
 # Then Bob plays a left-only and a right-only file and SonaChat.exe records
 # what it hears, which must still be stereo. Last, SonaChat.exe starts once
 # with no settings at all, and must write Sona's first settings to the
@@ -162,6 +166,18 @@ xdotool key Down         # from High to Medium
 sleep 0.5
 xdotool key Return       # OK
 sleep 2
+xdotool key F8           # Monitor my audio on
+sleep 1
+xdotool key alt+shift+Down  # the monitor quieter: 90 percent
+sleep 1
+xdotool key shift+F8     # Test my microphone: no microphone here
+sleep 1.5
+xdotool key alt+o        # the Monitor my audio check box: off
+sleep 1
+xdotool key alt+u        # to the Monitor volume slider,
+sleep 0.5
+xdotool key Up           # and up: 100 percent
+sleep 1
 xdotool key ctrl+4       # to the message box
 sleep 0.5
 xdotool type --delay 30 "my message, typed with real keys"
@@ -192,6 +208,23 @@ grep -q "Audio quality: Medium, 48 kilobits, mono, 10 millisecond packets. Used 
     || { echo "Medium chosen in the dialog was not used"; status=1; }
 grep -q "^AudioQuality = 'medium'" "$T/a/sona-chat.toml" && grep -q "^SendMono = true" "$T/a/sona-chat.toml" \
     && echo "The quality is saved in sona-chat.toml" || { echo "The quality was not saved"; status=1; }
+grep -q "Monitor my audio on. Headphones are best" "$T/a/log.txt" \
+    && echo "F8 turned Monitor my audio on, and said that headphones are best" \
+    || { echo "F8 did not turn Monitor my audio on"; status=1; }
+grep -q "Monitor volume 90 percent" "$T/a/log.txt" && echo "Alt+Shift+Down made the monitor quieter" \
+    || { echo "Alt+Shift+Down did not reach the monitor volume"; status=1; }
+grep -q "Test my microphone: no microphone was found" "$T/a/log.txt" \
+    && echo "Shift+F8 reached Test my microphone (no microphone in the test, as expected)" \
+    || { echo "Shift+F8 did not reach Test my microphone"; status=1; }
+grep -q "Monitor my audio off" "$T/a/log.txt" && echo "Alt+O, the Monitor my audio check box, turned it off" \
+    || { echo "the Monitor my audio check box did not turn it off"; status=1; }
+grep -q "^MonitorAudio = false" "$T/a/sona-chat.toml" && grep -q "^MonitorVolume = 1.0" "$T/a/sona-chat.toml" \
+    && grep -q "^MonitorTipSaidFor = 'default'" "$T/a/sona-chat.toml" \
+    && echo "The monitor volume slider moved to 100 percent with Up, and sona-chat.toml keeps the monitor" \
+    || { echo "The monitor was not kept as chosen in sona-chat.toml"; status=1; }
+grep -q 'Name check: main window: msctls_trackbar32 1015 is "Monitor volume"' "$T/a/log.txt" \
+    && grep -q 'Name check: main window: Button 1012 is "Monitor my audio"' "$T/a/log.txt" \
+    && echo "The check box and the slider have their names" || { echo "The monitor controls have no clear names"; status=1; }
 echo "--- what SonaChat.exe recorded ---"
 python3 -I "$here/stereo_tool.py" measure "$(ls "$T/a/recordings"/*.wav | head -1)" || status=1
 echo "--- what SonaChat.exe's OpenAL played (wave backend) ---"

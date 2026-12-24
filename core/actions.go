@@ -43,6 +43,7 @@ func (c *Core) SetTalking(on bool) {
 		c.line("You cannot talk while you are muted", true)
 		return
 	}
+	c.endMicTestForTalking()
 	c.applyQualityBeforeSending()
 	input := c.S.Snapshot().InputDevice
 	var startErr error
@@ -497,6 +498,8 @@ func (c *Core) PlayFile(name string) {
 		c.line("A file is already playing. Stop it first", true)
 		return
 	}
+	// The file is sent: Test my microphone ends, as when you talk.
+	c.endMicTestForTalking()
 	// The file is read in packets of the length in use: a packet length
 	// that waited is taken now, while nothing is sent.
 	c.applyQualityBeforeSending()
@@ -558,6 +561,7 @@ func (c *Core) SetMicVolume(v float32) float32 {
 	}
 	_ = c.S.Update(func(s *settings.Settings) { s.MicVolume = v })
 	c.withStream(func(s *gumbleopenal.Stream) { s.SetMicVolume(v, false) })
+	c.withMicTest(func(s *gumbleopenal.Stream) { s.SetMicVolume(v, false) })
 	return v
 }
 
@@ -579,6 +583,7 @@ func (c *Core) ToggleAGC() bool {
 	on := !c.S.Snapshot().AGCEnabled
 	_ = c.S.Update(func(s *settings.Settings) { s.AGCEnabled = on })
 	c.withStream(func(s *gumbleopenal.Stream) { s.SetAGCEnabled(on) })
+	c.withMicTest(func(s *gumbleopenal.Stream) { s.SetAGCEnabled(on) })
 	if on {
 		c.line("Automatic microphone level on", true)
 	} else {
@@ -593,20 +598,30 @@ func (c *Core) ApplySettings() {
 	snap := c.S.Snapshot()
 	c.noise.SetEnabled(snap.NoiseSuppressionEnabled)
 	c.Sounds.Configure(snap.OutputDevice, float64(snap.SoundVolume), snap.EventSounds)
-	c.withStream(func(s *gumbleopenal.Stream) {
+	apply := func(s *gumbleopenal.Stream) {
 		s.SetAGCEnabled(snap.AGCEnabled)
 		s.SetMicVolume(snap.MicVolume, false)
+		s.SetMonitorGain(clampVolume(snap.MonitorVolume))
+	}
+	c.withStream(func(s *gumbleopenal.Stream) {
+		apply(s)
+		s.SetMonitor(snap.MonitorAudio)
 	})
+	c.withMicTest(apply)
 }
 
 // Status is a short sentence about where you are and what is on.
 func (c *Core) Status() string {
 	client := c.Client()
 	if client == nil || !c.Connected() {
+		text := "Not connected"
 		if c.Connecting() {
-			return "Connecting to " + c.Server().Name
+			text = "Connecting to " + c.Server().Name
 		}
-		return "Not connected"
+		if c.MicTesting() {
+			text += ", testing your microphone"
+		}
+		return text
 	}
 	parts := []string{}
 	if client.Self != nil && client.Self.Channel != nil {
@@ -627,6 +642,12 @@ func (c *Core) Status() string {
 	}
 	if c.Recording() {
 		parts = append(parts, "recording")
+	}
+	if c.MicTesting() {
+		parts = append(parts, "testing your microphone")
+	}
+	if c.Monitoring() {
+		parts = append(parts, "monitor on")
 	}
 	if !c.HasMicrophone() {
 		parts = append(parts, "no microphone")
