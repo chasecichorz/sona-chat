@@ -333,7 +333,24 @@ func (a *app) refresh() {
 	check(CMD_NOISE, a.s.NoiseSuppressionEnabled)
 	check(CMD_AGC, a.s.AGCEnabled)
 	check(CMD_TIMESTAMPS, a.s.Timestamps)
+	// Monitor my audio and Test my microphone: the menu, the two check
+	// boxes and the volume slider show what is on.
+	monitor, testing := a.c.Monitoring(), a.c.MicTesting()
+	check(CMD_MONITOR, monitor)
+	check(CMD_MIC_TEST, testing)
+	if isChecked(a.hwnd, IDC_MONITOR) != monitor {
+		setChecked(a.hwnd, IDC_MONITOR, monitor)
+	}
+	if isChecked(a.hwnd, IDC_MICTEST) != testing {
+		setChecked(a.hwnd, IDC_MICTEST, testing)
+	}
+	slider := dlgItem(a.hwnd, IDC_MONITOR_VOL)
+	if pos := monitorPercent(a.c.MonitorVolume()); int(sendMessage(slider, TBM_GETPOS, 0, 0)) != pos {
+		sendMessage(slider, TBM_SETPOS, 1, uintptr(pos))
+	}
 }
+
+func monitorPercent(v float32) int { return int(v*100 + 0.5) }
 
 // ---- the main window ----
 
@@ -361,6 +378,17 @@ var mainProcCallback = syscall.NewCallback(func(hwnd HWND, msg uint32, wparam, l
 	case WM_SIZE:
 		a.layout()
 		return 1
+	case WM_HSCROLL:
+		// The monitor volume slider moved (keys, mouse or touch). The
+		// screen reader reads the slider's new value itself.
+		if HWND(lparam) == dlgItem(hwnd, IDC_MONITOR_VOL) {
+			pos := int(sendMessage(HWND(lparam), TBM_GETPOS, 0, 0))
+			if pos != monitorPercent(a.c.MonitorVolume()) {
+				go a.c.SetMonitorVolume(float32(pos) / 100)
+			}
+			return 1
+		}
+		return 0
 	case WM_GETMINMAXINFO:
 		mm := (*[10]int32)(unsafe.Pointer(lparam))
 		mm[6], mm[7] = 480, 360 // ptMinTrackSize
@@ -402,6 +430,10 @@ func (a *app) init() {
 	sendMessage(dlgItem(a.hwnd, IDC_HISTORY), EM_SETLIMITTEXT, 8<<20, 0)
 	subclass(dlgItem(a.hwnd, IDC_HISTORY), historySubclass, 1)
 	sendMessage(dlgItem(a.hwnd, IDC_MESSAGE), EM_SETLIMITTEXT, 5000, 0)
+	slider := dlgItem(a.hwnd, IDC_MONITOR_VOL)
+	sendMessage(slider, TBM_SETRANGE, 1, uintptr(100<<16))
+	sendMessage(slider, TBM_SETLINESIZE, 0, 10)
+	sendMessage(slider, TBM_SETPAGESIZE, 0, 10)
 	a.fillServers(-1)
 	a.buildAccelerators()
 	a.registerTalkKey()
@@ -483,12 +515,22 @@ func (a *app) layout() {
 	y = m
 	move(IDC_HISTORY_LABEL, x, y, rw, labelH)
 	y += labelH + 2
-	histH := h - y - m - editH - labelH - 2 - gap
+	histH := h - y - m - 2*editH - labelH - 2 - 2*gap
 	move(IDC_HISTORY, x, y, rw, histH)
 	y += histH + gap
 	move(IDC_MESSAGE_LABEL, x, y, rw, labelH)
 	y += labelH + 2
 	move(IDC_MESSAGE, x, y, rw, editH)
+	// Under the message box: Monitor my audio, Test my microphone and the
+	// monitor volume.
+	y += editH + gap
+	checkW := rw * 26 / 100
+	move(IDC_MONITOR, x, y, checkW, editH)
+	move(IDC_MICTEST, x+checkW+gap, y, checkW, editH)
+	lx := x + 2*(checkW+gap)
+	labelW := rw * 18 / 100
+	move(IDC_MONITOR_VOL_LABEL, lx, y+(editH-labelH)/2, labelW, labelH)
+	move(IDC_MONITOR_VOL, lx+labelW, y, x+rw-lx-labelW, editH)
 }
 
 // ---- the server list ----
@@ -693,6 +735,20 @@ func (a *app) command(id, code int, lparam uintptr) {
 		go a.c.StopFile()
 	case CMD_RECORD:
 		go a.c.ToggleRecording()
+	case IDC_MONITOR:
+		on := isChecked(a.hwnd, IDC_MONITOR)
+		go a.c.SetMonitor(on)
+	case CMD_MONITOR:
+		go a.c.ToggleMonitor()
+	case IDC_MICTEST:
+		on := isChecked(a.hwnd, IDC_MICTEST)
+		go a.c.SetMicTest(on)
+	case CMD_MIC_TEST:
+		go a.c.ToggleMicTest()
+	case CMD_MONITOR_UP:
+		go a.c.ChangeMonitorVolume(0.1)
+	case CMD_MONITOR_DOWN:
+		go a.c.ChangeMonitorVolume(-0.1)
 	case CMD_NOISE:
 		go a.c.ToggleNoiseSuppression()
 	case CMD_AGC:
@@ -950,11 +1006,22 @@ func (a *app) keysHelp() string {
 		"  " + h.PrivateMessage + ": private message to the person chosen in who is here",
 		"  " + h.Status + ": say the status",
 		"  " + h.NoiseSuppressionToggle + ": noise suppression. " + h.AGCToggle + ": automatic microphone level",
+		"  " + h.MonitorToggle + ": Monitor my audio on or off: hear yourself as the others hear you",
+		"  " + h.MicTestToggle + ": Test my microphone on or off: hear yourself, nothing is sent",
+		"  " + h.MonitorVolumeUp + " and " + h.MonitorVolumeDown + ": the monitor louder or quieter",
 		"  " + h.ToggleTimestamps + ": times in the chat history. " + h.ClearOutput + ": clear the history",
 		"  Ctrl+1 to Ctrl+4: go to the server list, who is here, the history, the message box",
 		"  " + h.HelpMenu + ": this help. " + h.Exit + " or Alt+F4: exit",
 		"",
 		"Talk key from any program: " + talk + ". Change it in Settings, in the Server menu.",
+		"",
+		"Monitor my audio (" + h.MonitorToggle + ", the check box under the message box, or the Audio menu)",
+		"plays your own voice while you talk, exactly as the others hear it: after the",
+		"audio quality, encoded and decoded again. Use it to check your microphone level,",
+		"the quality and noise. It is off until you turn it on. Test my microphone",
+		"(" + h.MicTestToggle + ") does the same when you are not talking or not connected,",
+		"and sends nothing. Monitor volume: the slider after them, or " + h.MonitorVolumeUp + " and " + h.MonitorVolumeDown + ".",
+		"Use headphones: from speakers, the microphone hears you again and you get an echo.",
 		"",
 		"Stereo: Sona Chat sends a stereo microphone in stereo, plays other people",
 		"in stereo, and sends files in stereo. Choose a stereo microphone in Settings.",
@@ -982,6 +1049,8 @@ func (a *app) buildAccelerators() {
 		{h.ClearOutput, CMD_CLEAR}, {h.HelpMenu, CMD_KEYS}, {h.NoiseSuppressionToggle, CMD_NOISE},
 		{h.AGCToggle, CMD_AGC}, {h.PlayFile, CMD_PLAY_FILE}, {h.StopFile, CMD_STOP_FILE},
 		{h.PrivateMessage, CMD_PM}, {h.Status, CMD_STATUS},
+		{h.MonitorToggle, CMD_MONITOR}, {h.MicTestToggle, CMD_MIC_TEST},
+		{h.MonitorVolumeUp, CMD_MONITOR_UP}, {h.MonitorVolumeDown, CMD_MONITOR_DOWN},
 		{"Ctrl+1", CMD_GO_SERVERS}, {"Ctrl+2", CMD_GO_TREE}, {"Ctrl+3", CMD_GO_HISTORY}, {"Ctrl+4", CMD_GO_MESSAGE},
 	}
 	var table []ACCEL

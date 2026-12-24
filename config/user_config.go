@@ -45,6 +45,11 @@ type exportableConfig struct {
 	AudioBitrate  *int    `toml:",omitempty"`
 	SendMono      *bool   `toml:",omitempty"`
 	AudioInterval *int    `toml:",omitempty"`
+	// Monitor my audio (Sona Chat): on, its volume (0 to 1) and the output
+	// the "headphones are best" tip was last said for.
+	MonitorAudio      *bool    `toml:",omitempty"`
+	MonitorVolume     *float32 `toml:",omitempty"`
+	MonitorTipSaidFor *string  `toml:",omitempty"`
 }
 
 type server struct {
@@ -763,6 +768,42 @@ func (c *Config) SetAudioQuality(choice string, kbps int, mono bool, intervalMs 
 	}
 	if intervalMs > 0 {
 		c.config.AudioInterval = &intervalMs
+	}
+}
+
+// GetMonitor is Monitor my audio as kept in the file: on (off when not
+// set), the volume (1 when not set) and the output the headphones tip was
+// said for.
+func (c *Config) GetMonitor() (on bool, volume float32, tipSaidFor string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	volume = 1
+	if c.config.MonitorAudio != nil {
+		on = *c.config.MonitorAudio
+	}
+	if c.config.MonitorVolume != nil && *c.config.MonitorVolume >= 0 && *c.config.MonitorVolume <= 1 {
+		volume = *c.config.MonitorVolume
+	}
+	if c.config.MonitorTipSaidFor != nil {
+		tipSaidFor = *c.config.MonitorTipSaidFor
+	}
+	return
+}
+
+// SetMonitor keeps Monitor my audio, without saving. Settings at their
+// first values (off, full volume, no tip said) are left out of the file.
+func (c *Config) SetMonitor(on bool, volume float32, tipSaidFor string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.config.MonitorAudio, c.config.MonitorVolume, c.config.MonitorTipSaidFor = nil, nil, nil
+	if on {
+		c.config.MonitorAudio = &on
+	}
+	if volume >= 0 && volume < 1 {
+		c.config.MonitorVolume = &volume
+	}
+	if tipSaidFor != "" {
+		c.config.MonitorTipSaidFor = &tipSaidFor
 	}
 }
 

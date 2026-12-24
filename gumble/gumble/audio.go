@@ -84,6 +84,11 @@ func (a AudioBuffer) writeAudio(client *Client, seq int64, final bool) error {
 	if err != nil {
 		return err
 	}
+	// Monitor my audio: the packet as it is sent, before the network, so
+	// it adds no delay of its own.
+	if listen := client.sentAudio.Load(); listen != nil && len(raw) > 0 {
+		(*listen)(raw, final)
+	}
 	return client.WriteAudio(byte(4), targetID, seq, final, raw, nil, nil, nil)
 }
 

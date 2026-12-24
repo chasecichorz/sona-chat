@@ -20,6 +20,10 @@
 #define IDC_HISTORY       1009
 #define IDC_MESSAGE_LABEL 1010
 #define IDC_MESSAGE       1011
+#define IDC_MONITOR       1012
+#define IDC_MICTEST       1013
+#define IDC_MONITOR_VOL_LABEL 1014
+#define IDC_MONITOR_VOL   1015
 
 #define IDC_SRV_NAME      1100
 #define IDC_SRV_HOST      1101
@@ -47,6 +51,8 @@
 #define IDC_SET_KBPS      1217
 #define IDC_SET_CHANNELS  1218
 #define IDC_SET_PACKET    1219
+#define IDC_SET_MONITOR   1220
+#define IDC_SET_MONITORVOL 1221
 
 #define IDC_MSG_LABEL     1300
 #define IDC_MSG_TEXT      1301
@@ -79,6 +85,10 @@
 #define CMD_QUIETER       2023
 #define CMD_RESET_VOLUME  2024
 #define CMD_MUTE_FOR_ME   2025
+#define CMD_MONITOR       2026
+#define CMD_MIC_TEST      2027
+#define CMD_MONITOR_UP    2028
+#define CMD_MONITOR_DOWN  2029
 #define CMD_GO_SERVERS    2030
 #define CMD_GO_TREE       2031
 #define CMD_GO_HISTORY    2032

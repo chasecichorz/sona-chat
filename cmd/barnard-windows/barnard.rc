@@ -14,8 +14,8 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "barnard.manifest"
 1 ICON "barnard.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,3,0,0
-PRODUCTVERSION 0,3,0,0
+FILEVERSION 0,4,0,0
+PRODUCTVERSION 0,4,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -25,12 +25,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Sona Chat"
       VALUE "FileDescription", "Sona Chat, the talking Mumble client"
-      VALUE "FileVersion", "0.3.0"
+      VALUE "FileVersion", "0.4.0"
       VALUE "InternalName", "SonaChat"
       VALUE "LegalCopyright", "GPL-2.0-only. Based on Barnard by Storm Dragon, which continued bmmcginty's original Barnard."
       VALUE "OriginalFilename", "SonaChat.exe"
       VALUE "ProductName", "Sona Chat"
-      VALUE "ProductVersion", "0.3.0"
+      VALUE "ProductVersion", "0.4.0"
     END
   END
   BLOCK "VarFileInfo"
@@ -65,6 +65,11 @@ BEGIN
     MENUITEM SEPARATOR
     MENUITEM "Microphone &louder", CMD_MIC_UP
     MENUITEM "Microphone &quieter", CMD_MIC_DOWN
+    MENUITEM SEPARATOR
+    MENUITEM "M&onitor my audio, hear yourself as you are sent", CMD_MONITOR
+    MENUITEM "Test my mi&crophone, nothing is sent", CMD_MIC_TEST
+    MENUITEM "Monitor loud&er", CMD_MONITOR_UP
+    MENUITEM "Monitor qu&ieter", CMD_MONITOR_DOWN
     MENUITEM SEPARATOR
     MENUITEM "&Play a file in stereo...", CMD_PLAY_FILE
     MENUITEM "&Stop the file", CMD_STOP_FILE
@@ -101,7 +106,7 @@ BEGIN
   END
 END
 
-IDD_MAIN DIALOGEX 0, 0, 440, 280
+IDD_MAIN DIALOGEX 0, 0, 440, 296
 STYLE DS_SHELLFONT | WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
 CAPTION "Sona Chat"
 MENU IDM_MAIN
@@ -119,6 +124,10 @@ BEGIN
   EDITTEXT IDC_HISTORY, 175, 18, 258, 225, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
   LTEXT "&Type a message", IDC_MESSAGE_LABEL, 175, 248, 258, 9
   EDITTEXT IDC_MESSAGE, 175, 259, 258, 14, ES_AUTOHSCROLL | WS_TABSTOP
+  AUTOCHECKBOX "M&onitor my audio", IDC_MONITOR, 175, 278, 70, 10, WS_TABSTOP
+  AUTOCHECKBOX "Test my m&icrophone", IDC_MICTEST, 248, 278, 75, 10, WS_TABSTOP
+  LTEXT "Monitor vol&ume", IDC_MONITOR_VOL_LABEL, 326, 279, 50, 9
+  CONTROL "", IDC_MONITOR_VOL, "msctls_trackbar32", TBS_HORZ | TBS_BOTH | TBS_NOTICKS | TBS_DOWNISLEFT | WS_TABSTOP, 378, 276, 55, 14
 END
 
 IDD_SERVER DIALOGEX 0, 0, 230, 168
@@ -177,6 +186,9 @@ BEGIN
   CONTROL "", IDC_SET_TALKKEY, "msctls_hotkey32", WS_BORDER | WS_TABSTOP, 430, 77, 123, 14
   AUTORADIOBUTTON "&Press once to talk, again to stop", IDC_SET_TOGGLE, 287, 95, 140, 10, WS_GROUP | WS_TABSTOP
   AUTORADIOBUTTON "Talk only while I &hold the key", IDC_SET_HOLD, 430, 95, 123, 10
+  AUTOCHECKBOX "Monitor m&y audio: hear yourself as the others hear you (headphones are best)", IDC_SET_MONITOR, 287, 113, 266, 10, WS_GROUP | WS_TABSTOP
+  LTEXT "Monitor volume in per&cent, 0 to 100", -1, 287, 127, 266, 9
+  EDITTEXT IDC_SET_MONITORVOL, 287, 138, 50, 14, ES_NUMBER
   DEFPUSHBUTTON "OK", IDOK, 449, 334, 50, 14, WS_GROUP
   PUSHBUTTON "Cancel", IDCANCEL, 503, 334, 50, 14
 END

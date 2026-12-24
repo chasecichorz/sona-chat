@@ -29,13 +29,19 @@ package main
 //	                         highest, high, medium, low, custom KBPS (or just
 //	                         KBPS), stereo, mono, packet 10|20|40|60|auto;
 //	                         with nothing, says the quality
+//	monitor [on|off]         (new) Monitor my audio: hear yourself as you are
+//	                         sent; with nothing, on or off in turn
+//	monitorvolume up|down|PERCENT   (new) the monitor's volume
+//	mictest [on|off]         (new) Test my microphone: hear yourself, nothing
+//	                         is sent (also when not connected: -mic-test)
 //
 // What the engine writes ("t" is the kind), one JSON object per line:
 //
 //	{"t":"hello","version":2,"engine":...}
 //	{"t":"line","text":...,"time":"HH:MM:SS","speak":true}
 //	{"t":"state",...}    connected, transmitting, self-mute and the rest;
-//	                     "quality" is the audio quality (see qualityState)
+//	                     "quality" is the audio quality (see qualityState);
+//	                     "monitor", "monitor_volume" (percent), "mic_test"
 //	{"t":"tree","items":[...]}   channels and people, in Barnard's order
 //	{"t":"menu","open":true,"target":...,"items":[...]}   the actions menu
 //	{"t":"prompt","label":...,"secret":false}   an action asks for text
@@ -281,6 +287,10 @@ func (e *engine) state() map[string]any {
 		"stereo_mic":   c.StereoMicrophone(),
 		"sound_volume": int(math.Round(float64(snap.SoundVolume) * 100)),
 		"event_sounds": snap.EventSounds,
+		// Monitor my audio and Test my microphone (core/monitor.go).
+		"monitor":        snap.MonitorAudio,
+		"monitor_volume": int(math.Round(float64(c.MonitorVolume()) * 100)),
+		"mic_test":       c.MicTesting(),
 	}
 	st["quality"] = qualityState(c.Quality())
 	client := c.Client()
@@ -574,6 +584,43 @@ func (e *engine) handle(line string) bool {
 		c.ApplySettings()
 	case "quality":
 		c.QualityCommand(args)
+	case "monitor":
+		switch strings.TrimSpace(args) {
+		case "":
+			c.ToggleMonitor()
+		case "on":
+			c.SetMonitor(true)
+		case "off":
+			c.SetMonitor(false)
+		default:
+			e.Line("monitor takes on or off, or nothing to turn it on or off", true)
+		}
+	case "monitorvolume":
+		switch a := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(args), "%")); a {
+		case "up":
+			c.ChangeMonitorVolume(0.1)
+		case "down":
+			c.ChangeMonitorVolume(-0.1)
+		default:
+			n, err := strconv.Atoi(a)
+			if err != nil || n < 0 || n > 100 {
+				e.Line("monitorvolume takes up, down or a percentage, 0 to 100", true)
+				return false
+			}
+			v := c.SetMonitorVolume(float32(n) / 100)
+			e.Line(fmt.Sprintf("Monitor volume %d percent", int(math.Round(float64(v)*100))), true)
+		}
+	case "mictest":
+		switch strings.TrimSpace(args) {
+		case "":
+			c.ToggleMicTest()
+		case "on":
+			c.SetMicTest(true)
+		case "off":
+			c.SetMicTest(false)
+		default:
+			e.Line("mictest takes on or off, or nothing to turn it on or off", true)
+		}
 	case "menu":
 		e.openMenu(args)
 	case "menuact":
@@ -657,6 +704,7 @@ var slashCommands = map[string]bool{
 	"micup": true, "micdown": true, "toggle": true, "talk": true, "mute": true, "deafen": true,
 	"exit": true, "status": true, "noise": true, "agc": true, "file": true, "stop": true,
 	"record": true, "admin": true, "join": true, "quality": true,
+	"monitor": true, "monitorvolume": true, "mictest": true,
 }
 
 func (e *engine) listKey(sessions []uint32, key string, mute func()) {

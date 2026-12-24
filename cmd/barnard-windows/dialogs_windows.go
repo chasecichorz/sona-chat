@@ -207,6 +207,9 @@ var settingsEdit struct {
 	focusQuality   bool
 	quality        gumbleutil.Quality
 	qualityChanged bool
+	// Monitor my audio and its volume, as chosen.
+	monitor       bool
+	monitorVolume float32
 }
 
 // The packet lengths in the Audio packet length box: 0 is automatic.
@@ -285,6 +288,13 @@ func (a *app) settingsDialog() {
 		}
 	}
 	a.c.ApplySettings()
+	if settingsEdit.monitorVolume != a.c.MonitorVolume() {
+		a.c.SetMonitorVolume(settingsEdit.monitorVolume)
+	}
+	if settingsEdit.monitor != a.c.Monitoring() {
+		// Says "Monitor my audio on" or "off", as the key does.
+		a.c.SetMonitor(settingsEdit.monitor)
+	}
 	a.registerTalkKey()
 	a.refresh()
 	a.addLine(time.Now(), "Settings saved", true)
@@ -350,6 +360,8 @@ var settingsProcCallback = syscall.NewCallback(func(h HWND, msg uint32, wparam, 
 		setChecked(h, IDC_SET_NOISE, s.NoiseSuppressionEnabled)
 		setChecked(h, IDC_SET_AGC, s.AGCEnabled)
 		setChecked(h, IDC_SET_REMEMBER, s.RememberTransmissionState)
+		setChecked(h, IDC_SET_MONITOR, s.MonitorAudio)
+		setText(dlgItem(h, IDC_SET_MONITORVOL), percentText(s.MonitorVolume))
 		setText(dlgItem(h, IDC_SET_RECDIR), s.RecordingDirectory)
 		fmtBox := dlgItem(h, IDC_SET_RECFMT)
 		sendMessage(fmtBox, CB_ADDSTRING, 0, ptr("WAV"))
@@ -411,15 +423,20 @@ var settingsProcCallback = syscall.NewCallback(func(h HWND, msg uint32, wparam, 
 		case IDOK:
 			micVol, ok1 := readPercent(h, IDC_SET_MICVOL)
 			soundVol, ok2 := readPercent(h, IDC_SET_SOUNDVOL)
-			if !ok1 || !ok2 {
+			monitorVol, ok3 := readPercent(h, IDC_SET_MONITORVOL)
+			if !ok1 || !ok2 || !ok3 {
 				messageBox(h, "A volume is a number from 0 to 100.", "Settings", MB_OK|MB_ICONWARNING)
 				id := IDC_SET_MICVOL
-				if ok1 {
+				if ok1 && !ok2 {
 					id = IDC_SET_SOUNDVOL
+				} else if ok1 {
+					id = IDC_SET_MONITORVOL
 				}
 				focusControl(h, dlgItem(h, id))
 				return 1
 			}
+			settingsEdit.monitor = isChecked(h, IDC_SET_MONITOR)
+			settingsEdit.monitorVolume = monitorVol
 			name := strings.TrimSpace(getText(dlgItem(h, IDC_SET_NAME)))
 			if name == "" || strings.ContainsAny(name, ",/\\\"") {
 				messageBox(h, "Type a name. Mumble names cannot have commas, slashes or quotes.", "Settings", MB_OK|MB_ICONWARNING)

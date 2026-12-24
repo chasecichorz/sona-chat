@@ -43,6 +43,9 @@ The window has four parts. Tab and Shift+Tab move between them.
   it with the arrow keys; new lines do not move your place.
 - Message box. Type, then press Enter to send to your channel.
 
+Under the message box: the Monitor my audio and Test my microphone check
+boxes, and the Monitor volume slider (see Hearing yourself, below).
+
 Your screen reader also reads events and messages as they come (someone
 joined, a message). With NVDA this works best when the file
 nvdaControllerClient.dll from NVDA's controller client is next to
@@ -79,6 +82,11 @@ Anywhere in the window:
   Ctrl+I            say the status
   F9                noise suppression on or off
   F12               automatic microphone level on or off
+  F8                Monitor my audio on or off: hear yourself
+  Shift+F8          Test my microphone on or off: hear yourself,
+                    nothing is sent
+  Alt+Shift+Up      the monitor louder
+  Alt+Shift+Down    the monitor quieter
   F3                times in the chat history
   Ctrl+L            clear the chat history
   Ctrl+1 to Ctrl+4  go to the server list, Who is here, the history,
@@ -157,6 +165,32 @@ the quality, for example "Audio quality: High, 96 kilobits, stereo,
 10 millisecond packets".
 
 
+Hearing yourself
+----------------
+
+Monitor my audio (F8, the check box under the message box, or the Audio
+menu) plays your own voice while you talk, exactly as the others hear
+it: after the audio quality, encoded and decoded again. Use it to check
+your microphone level, the quality you chose, and noise. It plays only
+while Sona Chat sends your voice (and a file you play to the channel).
+It is off until you turn it on, and Sona Chat remembers your choice.
+Sona Chat says "Monitor my audio on" and "off".
+
+Test my microphone (Shift+F8, or its check box) is for when you are not
+talking, or not connected at all: you hear yourself in the same way,
+and nothing is sent, so nobody else hears it. Talking ends the test.
+
+Monitor volume: the slider after the check boxes, or Alt+Shift+Up and
+Alt+Shift+Down, ten percent at a time. 100 percent is as loud as the
+others hear you. It is also in Settings.
+
+Use headphones. From speakers, your microphone hears your voice again,
+and you get an echo; Sona Chat says so the first time you turn it on.
+
+You hear yourself a little later than you speak, about a tenth of a
+second, as the others do.
+
+
 Stereo
 ------
 
@@ -184,7 +218,8 @@ headphones. Choose a stereo microphone or line input here for stereo.
 
 Server menu, Settings: your name, microphone, speakers or headphones,
 volumes, event sounds, reading by the screen reader, noise suppression,
-audio quality, recording folder and format, and the talk key.
+audio quality, recording folder and format, the talk key, Monitor my
+audio and the monitor volume.
 
 Your name starts as your Windows account name. Your identity on Mumble
 servers is a certificate Sona Chat makes the first time, in
