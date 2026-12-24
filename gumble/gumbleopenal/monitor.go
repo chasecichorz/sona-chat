@@ -15,9 +15,12 @@ package gumbleopenal
 // The delay is kept small: packets go straight from the sending goroutine
 // to a goroutine of the monitor's own (never waiting for the network),
 // are decoded at once and queued on an OpenAL source of their own. The
-// source starts once monitorStart of sound waits, enough to ride over
-// the jitter of capture and of OpenAL's own mixing, and never holds more
-// than monitorMost: packets that would make the delay grow are left out.
+// source starts once monitorStart of sound waits (at least one and a half
+// packets), enough to ride over the jitter of capture and of OpenAL's own
+// mixing (one mixing period is about 21 ms). Each time it runs dry while
+// you talk (a busy computer), it waits 10 ms more, up to monitorStartMost.
+// It never holds more than its start and monitorRoom: packets that would
+// make the delay grow are left out.
 
 import (
 	"encoding/binary"
@@ -34,11 +37,16 @@ import (
 
 const (
 	// monitorStart is how much sound the monitor waits for before it
-	// starts to play (and again after it ran dry).
+	// starts to play (and again after it ran dry), at first.
 	monitorStart = 30 * time.Millisecond
-	// monitorMost is the most it ever holds; more is left out.
-	monitorMost = monitorStart + 60*time.Millisecond
-	// monitorBuffers OpenAL buffers: monitorMost in 10 ms packets, and more.
+	// monitorStartStep is added each time it ran dry while you talked, up
+	// to monitorStartMost.
+	monitorStartStep = 10 * time.Millisecond
+	monitorStartMost = 100 * time.Millisecond
+	// monitorRoom is how much more than its start it may hold; more is
+	// left out.
+	monitorRoom = 60 * time.Millisecond
+	// monitorBuffers OpenAL buffers: the most it holds (160 ms) in 10 ms packets, and more.
 	monitorBuffers = 24
 	// monitorQueue packets wait for the monitor goroutine at most.
 	monitorQueue = 16
@@ -73,7 +81,9 @@ type monitor struct {
 	played atomic.Uint64
 	skips  atomic.Uint64
 	dry    atomic.Uint64
-	ending bool // the last packet of a burst was queued
+	ending bool          // the last packet of a burst was queued
+	start  time.Duration // what it waits for now (0: monitorStart)
+	need   time.Duration // the same, at least 1.5 of the last packet
 }
 
 // SetMonitor turns Monitor my audio on or off for this stream. Turned off,
@@ -226,10 +236,17 @@ func (s *Stream) monitorQueue(pcm []int16, final bool) {
 			m.durations = nil
 		}
 	}
+	if m.start == 0 {
+		m.start = monitorStart
+	}
 	state := source.State()
 	if state == openal.Stopped {
 		if !m.ending && pcm != nil {
 			m.dry.Add(1)
+			if m.start < monitorStartMost {
+				m.start += monitorStartStep
+				log.Debug("monitor: ran dry while talking; it waits for %v from now on", m.start)
+			}
 		}
 		// A stopped source counts every buffer queued to it as played:
 		// back to its first state, so the next ones wait to be played.
@@ -241,11 +258,16 @@ func (s *Stream) monitorQueue(pcm []int16, final bool) {
 		m.ending = false
 	}
 	playing := state == openal.Playing
+	need := m.start
 	if pcm != nil {
 		frames := len(pcm) / gumble.AudioChannels
 		length := time.Duration(frames) * time.Second / gumble.AudioSampleRate
+		if long := length + length/2; long > need {
+			need = long
+		}
+		m.need = need
 		switch {
-		case m.queued()+length > monitorMost && playing:
+		case m.queued()+length > need+monitorRoom && playing:
 			// Capture ran ahead of the output: keep the delay, leave this out.
 			m.skips.Add(1)
 			m.dropped++
@@ -269,12 +291,15 @@ func (s *Stream) monitorQueue(pcm []int16, final bool) {
 			m.played.Add(1)
 		}
 	}
-	if !playing && len(m.durations) > 0 && (final || m.queued() >= monitorStart) {
+	if m.need > need {
+		need = m.need
+	}
+	if !playing && len(m.durations) > 0 && (final || m.queued() >= need) {
 		source.Play()
 	}
 	if n := m.played.Load(); n%200 == 1 || final {
-		log.Debug("monitor: played=%d left out=%d dry=%d waiting=%v state=%s final=%v gain=%.2f",
-			n, m.skips.Load(), m.dry.Load(), m.queued(), source.State(), final, m.gainValue())
+		log.Debug("monitor: played=%d left out=%d dry=%d waiting=%v start=%v state=%s final=%v gain=%.2f",
+			n, m.skips.Load(), m.dry.Load(), m.queued(), need, source.State(), final, m.gainValue())
 	}
 }
 
@@ -305,12 +330,13 @@ func (m *monitor) gainValue() float32 { return math.Float32frombits(m.gain.Load(
 // SetAGCEnabled, SetSendMono), encoded as Opus with the packet length
 // interval and dataBytes() bytes a packet (the audio quality's), decoded
 // again and played with the monitor's volume. Nothing is sent anywhere.
+// Without a microphone it is ErrNoMicrophone, and no output is opened.
 func NewLocal(inputDevice, outputDevice *string, interval time.Duration, dataBytes func() int) (*Stream, error) {
 	if interval <= 0 {
 		interval = gumble.AudioDefaultInterval
 	}
 	frames := int(int64(gumble.AudioSampleRate) * int64(interval) / int64(time.Second))
-	s, err := newStream(nil, frames, inputDevice, outputDevice, false)
+	s, err := newStream(nil, frames, inputDevice, outputDevice, false, true)
 	if err != nil {
 		return nil, err
 	}

@@ -8,7 +8,9 @@
 #
 # Results and build links go to /tmp/sona-chat-tests (SC_TEST_OUT to change);
 # the tests' own folders are in /tmp/sona-chat-tests/private/tmp.
-# Nothing is played on the speakers: OpenAL Soft writes wave files.
+# Nothing is played on the speakers: OpenAL Soft writes wave files, and the
+# monitor test uses a private PipeWire with null sinks only.
+# SC_DISPLAY=:NN gives the window test that hidden display number.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -45,7 +47,7 @@ run() {
     local name=$1; shift
     if [ -n "$only" ] && [[ "$name" != *"$only"* ]]; then return; fi
     echo "=== $name"
-    if timeout 1200 "$here/private.sh" "$@" > "$out/$name.log" 2>&1; then
+    if timeout 1200 "$here/private.sh" env ${SC_DISPLAY:+SC_DISPLAY=$SC_DISPLAY} "$@" > "$out/$name.log" 2>&1; then
         results+=("PASSED  $name"); echo "passed"
     else
         results+=("FAILED  $name (see $out/$name.log)"); echo "FAILED"; tail -20 "$out/$name.log"

@@ -32,7 +32,8 @@ Checked:
 - Test my microphone, connected and not talking: Bob hears the tone, Carol
   hears nothing (nothing is sent). Talking ends it, and says so.
 - Test my microphone with no server at all (-mic-test): the tone is heard;
-  "mictest off" stops it.
+  "mictest off" stops it, and the engine ends. Without a microphone it
+  says so and ends at once.
 - A file Bob plays while the monitor is on is heard once, as sent, not
   twice.
 """
@@ -41,7 +42,6 @@ import json
 import math
 import os
 import re
-import shutil
 import socket
 import struct
 import subprocess
@@ -118,7 +118,7 @@ def tone(seconds, level=0.25, freq=TONE, lead=0.0):
 def read_wav(path):
     try:
         with wave.open(path, "rb") as w:
-            ch, rate = w.getnchannels(), w.getframerate()
+            ch = w.getnchannels()
             raw = w.readframes(w.getnframes())
     except (OSError, wave.Error, EOFError):
         return [], 1
@@ -524,13 +524,26 @@ def main():
         check(tone_level(own) > 0.1, f"with no server, Bob hears his microphone ({tone_level(own):.3f})")
         m = solo.mark()
         solo.send("mictest off")
-        check(solo.wait(lambda e: e.state.get("mic_test") is False) and solo.said(m, "Test my microphone off"),
-              "mictest off: off, and said")
+        check(solo.said(m, "Test my microphone off"), "mictest off: said")
+        try:
+            code = solo.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            code = None
+        check(code == 0, f"and the engine ends with the test (exit code {code})")
         time.sleep(0.5)
         own = record("speakers.monitor", 1.5, "solo-off")
         check(rms(own) < 0.003, f"and it is silent (RMS {rms(own):.4f})")
         mic.stop()
         solo.quit()
+        # No microphone at all: it says so, and ends at once.
+        nomic = dict(pw, ALSOFT_DRIVERS="null")
+        lone = Engine("lone", ["-mic-test", "-config", btoml, "-sound-volume", "0", "-no-save"], nomic)
+        try:
+            code = lone.proc.wait(15)
+        except subprocess.TimeoutExpired:
+            code = None
+        check(code == 1 and any("Test my microphone: no microphone was found" in t for t in lone.lines()),
+              f"-mic-test without a microphone says so and ends (exit code {code})")
 
         # The delay with OpenAL's own choice, as on Sona (no driver named,
         # no PULSE_SERVER: it takes PipeWire's own way out).

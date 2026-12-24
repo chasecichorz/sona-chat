@@ -18,8 +18,7 @@
 //
 // -mic-test connects to no server: it runs Test my microphone (you hear
 // yourself as you would be sent; nothing is sent), for the window when it
-// is not connected. "mictest off" ends the test; the engine stays until the
-// window closes its link.
+// is not connected. "mictest off" ends the test and the engine.
 //
 // The control link (-gui-fd) is the one Barnard has (gui.go), version 2:
 // see link.go. The command pipe (-fifo PATH) takes the same commands, one
@@ -364,14 +363,20 @@ func main() {
 	go e.publishLoop()
 
 	if *micTest {
-		// No server: only Test my microphone, until the window closes.
+		// No server: only Test my microphone. The engine ends with the
+		// test ("mictest off", or the window closing its link), and at
+		// once if the test cannot start (it says why).
 		e.server = settings.SavedServer{}
 		e.c.SetMicTest(true)
+		if !e.c.MicTesting() {
+			e.quit(1, "Test my microphone could not start")
+		}
 		for cmd := range commands {
-			if e.handle(cmd) {
+			if e.handle(cmd) || !e.c.MicTesting() {
 				break
 			}
 		}
+		e.publish(true)
 		e.quit(0, "")
 	}
 

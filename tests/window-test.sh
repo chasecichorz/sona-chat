@@ -35,7 +35,7 @@ start_server
 wine_prefix
 
 # The hidden display.
-disp=:$((70 + RANDOM % 20))
+disp=${SC_DISPLAY:-:$((70 + RANDOM % 20))}
 while [ -e "/tmp/.X${disp#:}-lock" ]; do disp=:$((${disp#:} + 1)); done
 Xvfb "$disp" -screen 0 1280x800x24 -nolisten tcp > "$T/xvfb.log" 2>&1 &
 pids+=("$!")

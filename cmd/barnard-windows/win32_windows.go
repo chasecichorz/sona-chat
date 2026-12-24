@@ -151,13 +151,13 @@ const (
 	BST_CHECKED = 1
 
 	// The monitor volume's trackbar (a slider).
-	WM_HSCROLL       = 0x0114
-	TBM_GETPOS       = 0x0400
-	TBM_SETPOS       = 0x0405
-	TBM_SETRANGE     = 0x0406
-	TBM_SETPAGESIZE  = 0x0415
-	TBM_SETLINESIZE  = 0x0417
-	TB_ENDTRACK      = 8
+	WM_HSCROLL      = 0x0114
+	TBM_GETPOS      = 0x0400
+	TBM_SETPOS      = 0x0405
+	TBM_SETRANGE    = 0x0406
+	TBM_SETPAGESIZE = 0x0415
+	TBM_SETLINESIZE = 0x0417
+	TB_ENDTRACK     = 8
 
 	EM_SETSEL          = 0x00B1
 	EM_GETSEL          = 0x00B0

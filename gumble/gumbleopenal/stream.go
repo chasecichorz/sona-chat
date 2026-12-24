@@ -104,6 +104,8 @@ var (
 	ErrMic          = errors.New("gumbleopenal: microphone disconnected or misconfigured")
 	ErrInputDevice  = errors.New("gumbleopenal: invalid input device or parameters")
 	ErrOutputDevice = errors.New("gumbleopenal: invalid output device or parameters")
+	// ErrNoMicrophone: Test my microphone found no microphone to open.
+	ErrNoMicrophone = errors.New("no microphone was found")
 )
 
 type renderCommand struct {
@@ -163,11 +165,12 @@ func New(client *gumble.Client, inputDevice *string, outputDevice *string, test 
 	if !test {
 		frmsz = client.Config.AudioFrameSize()
 	}
-	return newStream(client, frmsz, inputDevice, outputDevice, test)
+	return newStream(client, frmsz, inputDevice, outputDevice, test, false)
 }
 
 // newStream opens the devices; client is nil for Test my microphone.
-func newStream(client *gumble.Client, frmsz int, inputDevice *string, outputDevice *string, test bool) (*Stream, error) {
+// needMic fails at once, before the output is opened, without a microphone.
+func newStream(client *gumble.Client, frmsz int, inputDevice *string, outputDevice *string, test, needMic bool) (*Stream, error) {
 	devName := ""
 	if inputDevice != nil {
 		devName = *inputDevice
@@ -198,6 +201,9 @@ func newStream(client *gumble.Client, frmsz int, inputDevice *string, outputDevi
 			}
 			idev = nil
 		}
+	}
+	if idev == nil && needMic {
+		return nil, ErrNoMicrophone
 	}
 	if idev == nil {
 		// Listen-only: there is no microphone, but people can still be
